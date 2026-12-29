@@ -36,6 +36,30 @@ env:
   NODE_MAJOR: '22'
 
 jobs:
+  targets:
+    name: Compute build matrix
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set.outputs.matrix }}
+    steps:
+      - name: Select targets for this event
+        id: set
+        # Job-level `if` cannot reference the matrix context, so narrow the PR smoke build here.
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            matrix='{"include":[
+              {"label":"linux-x64","os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu","node_os":"linux","node_arch":"x64"}
+            ]}'
+          else
+            matrix='{"include":[
+              {"label":"macos-arm64","os":"macos-latest","target":"aarch64-apple-darwin","node_os":"darwin","node_arch":"arm64"},
+              {"label":"macos-x64","os":"macos-latest","target":"x86_64-apple-darwin","node_os":"darwin","node_arch":"x64"},
+              {"label":"windows-x64","os":"windows-latest","target":"x86_64-pc-windows-msvc","node_os":"win32","node_arch":"x64"},
+              {"label":"linux-x64","os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu","node_os":"linux","node_arch":"x64"}
+            ]}'
+          fi
+          echo "matrix=$(echo "$matrix" | jq -c .)" >> "$GITHUB_OUTPUT"
+
   prepare-release:
     name: Prepare draft release
     if: startsWith(github.ref, 'refs/tags/v')
@@ -62,35 +86,14 @@ jobs:
 
   build:
     name: ${{ matrix.label }}
-    needs: prepare-release
-    # Run even when prepare-release was skipped (non-tag events). On pull requests only one
-    # cheap target compiles to catch Rust/config regressions without spending 4 runners.
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || matrix.label == 'linux-x64') }}
+    needs: [prepare-release, targets]
+    # Run even when prepare-release was skipped (non-tag events). The target list comes from the
+    # targets job so pull requests only compile Linux; job-level `if` cannot see `matrix`.
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - label: macos-arm64
-            os: macos-latest
-            target: aarch64-apple-darwin
-            node_os: darwin
-            node_arch: arm64
-          - label: macos-x64
-            os: macos-latest
-            target: x86_64-apple-darwin
-            node_os: darwin
-            node_arch: x64
-          - label: windows-x64
-            os: windows-latest
-            target: x86_64-pc-windows-msvc
-            node_os: win32
-            node_arch: x64
-          - label: linux-x64
-            os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            node_os: linux
-            node_arch: x64
+      matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
     env:
       APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
       APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
