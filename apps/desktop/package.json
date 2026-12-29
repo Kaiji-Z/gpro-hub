@@ -1,0 +1,16 @@
+{
+  "name": "@gpro-hub/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:sidecar": "node scripts/build-sidecar.mjs",
+    "build:prep": "pnpm --filter @gpro-hub/core build && pnpm --filter @gpro-hub/server build && pnpm --filter @gpro-hub/web build && node scripts/build-sidecar.mjs",
+    "dev": "node scripts/build-sidecar.mjs && tauri dev",
+    "build:app": "pnpm run build:prep && tauri build --bundles app"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "esbuild": "^0.28.2"
+  }
+}
