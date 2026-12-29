@@ -7,7 +7,7 @@ export type PageId =
   | 'drive'
   | 'notebook'
   | 'flow'
-  | 'jules'
+  | 'antigravity'
   | 'setup'
   | 'agents';
 
@@ -24,7 +24,7 @@ const copy = {
     navDrive: '5TB 云盘与文档',
     navNotebook: '知识库 Notebook',
     navFlow: 'Flow 创意工坊',
-    navJules: 'Jules 编程与额度',
+    navAntigravity: 'Antigravity 额度与编程',
     navSetup: '3 分钟连接向导',
     navAgents: '接入 AI 助理',
 
@@ -51,8 +51,8 @@ const copy = {
     quickPodcastDesc: '粘贴网页、YouTube 视频或调研文档，收进 Notebook 听播客',
     quickFlowTitle: '领今天 50 点免费 Flow',
     quickFlowDesc: '准备好镜头提示词，一键打开 Chrome 去生成视频',
-    quickJulesTitle: '把代码杂活派给 Jules',
-    quickJulesDesc: '选好 GitHub 仓库写需求，云端自动修改并提交 PR',
+    quickAgyTitle: '查看 AI 额度与云端编程',
+    quickAgyDesc: '看清 Gemini 与 Claude/GPT 双池余量，一键打开 Antigravity 云端代理',
 
     perkMapTitle: '我的 Google AI Pro 权益地图',
     perkMapSubtitle: '按用途整理好你的全部订阅权益，一眼看清哪些能直接操作、哪些需要打开 Chrome。',
@@ -107,12 +107,11 @@ const copy = {
     openHotfolderBtn: '打开本地热目录',
     savePackBtn: '生成提示词包',
 
-    julesTitle: 'Jules 编程与额度',
-    julesSubtitle: '随时掌握 Antigravity 5 小时与每周剩余额度，把独立的代码任务派给云端助手。',
-    quotaHeading: 'Antigravity 实时额度',
-    julesSessionsHeading: '云端编程任务',
-    julesNewHeading: '派发新编程任务',
-    dispatchBtn: '派发编程任务',
+    agyTitle: 'Antigravity 额度与云端编程',
+    agySubtitle: '实时查看 Gemini 与 Claude / GPT 独立双池余量，按额度挑模型或启动云端异步代理。',
+    quotaHeading: '双池实时额度',
+    remoteAgentsHeading: 'Antigravity 云端异步编程',
+    openRemoteAgentsBtn: '在 Chrome 打开 Antigravity 云端代理',
 
     setupTitle: '3 分钟连接向导',
     setupSubtitle: '使用你自己的免费 Google 项目（无需绑卡），凭证只保存在本机电脑，可随时撤销。',
@@ -131,7 +130,7 @@ const copy = {
     navDrive: '5 TB Drive & Docs',
     navNotebook: 'Notebook',
     navFlow: 'Flow Studio',
-    navJules: 'Jules & Quotas',
+    navAntigravity: 'Antigravity & Coding',
     navSetup: '3-Min Setup',
     navAgents: 'Connect AI Bots',
 
@@ -158,8 +157,8 @@ const copy = {
     quickPodcastDesc: 'Drop web links, YouTube videos, or research docs into Notebook',
     quickFlowTitle: 'Claim 50 daily Flow credits',
     quickFlowDesc: 'Build a clean video prompt pack and launch Google Flow in Chrome',
-    quickJulesTitle: 'Delegate coding to Jules',
-    quickJulesDesc: 'Pick a GitHub repo, describe the task, and review the PR later',
+    quickAgyTitle: 'Check AI quotas & cloud coding',
+    quickAgyDesc: 'Track Gemini and Claude/GPT quota pools and open Antigravity Remote Agents',
 
     perkMapTitle: 'Your Google AI Pro perk map',
     perkMapSubtitle: 'Everything in your subscription grouped by purpose — direct control versus Chrome bridge.',
@@ -214,12 +213,11 @@ const copy = {
     openHotfolderBtn: 'Open Hotfolder',
     savePackBtn: 'Save prompt pack',
 
-    julesTitle: 'Jules & Quotas',
-    julesSubtitle: 'Monitor rolling Antigravity 5-hour and weekly quotas alongside cloud pull requests from Jules.',
-    quotaHeading: 'Antigravity quotas',
-    julesSessionsHeading: 'Cloud coding tasks',
-    julesNewHeading: 'Delegate a new task',
-    dispatchBtn: 'Assign to Jules',
+    agyTitle: 'Antigravity & Cloud Coding',
+    agySubtitle: 'Monitor Gemini and Claude / GPT quota pools and launch async Remote Agents in Chrome.',
+    quotaHeading: 'Live quota pools',
+    remoteAgentsHeading: 'Antigravity Remote Agents',
+    openRemoteAgentsBtn: 'Open Antigravity Remote Agents',
 
     setupTitle: '3-Minute Setup',
     setupSubtitle: 'Connect your own free Google Cloud project (no card required). Credentials stay strictly on this Mac.',

@@ -134,7 +134,7 @@ program
       `Account: ${report.accountEmail ?? 'unconfigured'}`,
       `Drive: ${report.driveQuota ? `${formatBytes(report.driveQuota.usageBytes)} / ${formatBytes(report.driveQuota.limitBytes)} (${report.driveQuota.usagePercent.toFixed(1)}%)` : 'unavailable'}`,
       `Flow: ${report.flow.checkedInToday ? 'claimed today' : '50 credits ready'} (${report.flow.streakDays}d streak)`,
-      `Unread Gmail: ${report.priorityEmails.filter((m) => m.unread).length} | Events: ${report.todayEvents.length} | Open Tasks: ${report.openTasks.length} | Jules: ${report.julesSessions.length}`,
+      `Unread Gmail: ${report.priorityEmails.filter((m) => m.unread).length} | Events: ${report.todayEvents.length} | Open Tasks: ${report.openTasks.length} | Notebooks: ${report.notebooks.length}`,
       '',
       'Services:',
       ...report.services.map((s) => `  - ${s.name.padEnd(20)} [${s.status}] ${s.detail}`),
@@ -172,7 +172,6 @@ setupCmd
       `Proxy: ${status.proxy.active ? `${status.proxy.url} (${status.proxy.source})` : 'none (direct)'}`,
       `client_secret.json: ${status.clientSecret.configured ? `configured (${status.clientSecret.projectId || 'project?'})` : 'missing'}`,
       `Google OAuth: ${status.oauth.connected ? `connected (${status.oauth.email ?? 'signed in'})` : 'not connected'}`,
-      `Jules API Key: ${status.jules.configured ? `configured (${status.jules.apiKeyMasked})` : 'not configured'}`,
       `Antigravity CLI: ${status.antigravity.available ? 'available' : 'unavailable'}`,
       `Flow Hotfolder: ${status.flow.hotfolderPath}`,
     ];
@@ -460,46 +459,6 @@ nbCmd
     printOutput(cmd, src, `Added text source ${src.id} to ${notebookId}`);
   });
 
-// ---- Jules ----
-const julesCmd = program.command('jules').description('Google Jules cloud coding commands');
-julesCmd
-  .command('sources')
-  .description('List connected GitHub repos')
-  .action(async (_opts, cmd) => {
-    const hub = makeHub(cmd);
-    const sources = await hub.listJulesSources();
-    printOutput(cmd, sources, sources.map((s) => `${s.name} (${s.defaultBranch})`).join('\n') || 'No sources.');
-  });
-
-julesCmd
-  .command('sessions')
-  .description('List Jules coding sessions')
-  .action(async (_opts, cmd) => {
-    const hub = makeHub(cmd);
-    const sessions = await hub.listJulesSessions();
-    printOutput(cmd, sessions, sessions.map((s) => `[${s.state}] ${s.id} | ${s.title}`).join('\n') || 'No sessions.');
-  });
-
-julesCmd
-  .command('create')
-  .description('Create an async Jules coding session')
-  .requiredOption('--source <source>', 'Source name (e.g. sources/github/owner/repo)')
-  .requiredOption('--prompt <prompt>', 'Task instructions')
-  .option('--title <title>', 'Session title')
-  .option('--branch <branch>', 'Starting branch', 'main')
-  .option('--dry-run', 'Preview without creating session')
-  .action(async (opts, cmd) => {
-    const hub = makeHub(cmd);
-    const session = await hub.createJulesSession({
-      source: opts.source,
-      prompt: opts.prompt,
-      title: opts.title,
-      branch: opts.branch,
-      dryRun: Boolean(opts.dryRun),
-    });
-    printOutput(cmd, session, `${session.state}: ${session.id} — ${session.title}`);
-  });
-
 // ---- Flow ----
 const flowCmd = program.command('flow').description('Google Flow daily credits & hotfolder bridge');
 flowCmd
@@ -557,6 +516,17 @@ scenarioCmd
     const lang = opts.lang === 'zh' ? 'zh' : 'en';
     const brief = await hub.buildMorningBrief({ language: lang });
     printOutput(cmd, brief, brief.markdown);
+  });
+
+scenarioCmd
+  .command('quota-plan')
+  .description('Check Antigravity dual-pool quotas and recommend a model tier + Remote Agents link')
+  .option('--lang <lang>', 'Language (en or zh)', 'zh')
+  .action(async (opts, cmd) => {
+    const hub = makeHub(cmd);
+    const lang = opts.lang === 'en' ? 'en' : 'zh';
+    const plan = await hub.buildAntigravityQuotaPlan({ language: lang });
+    printOutput(cmd, plan, `${plan.summary}\nRemote Agents: ${plan.remoteAgentsUrl}`);
   });
 
 program.parseAsync(process.argv).catch((err) => {

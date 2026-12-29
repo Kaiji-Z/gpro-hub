@@ -14,7 +14,6 @@ apps/desktop/src-tauri/resources/gpro-hub-server.cjs
 .env.*
 client_secret*.json
 tokens.json
-jules.json
 flow_state.json
 
 # Logs & OS Artifacts

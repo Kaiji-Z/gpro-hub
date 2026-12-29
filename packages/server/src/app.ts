@@ -163,12 +163,6 @@ export function createServerApp(options: CreateServerAppOptions): Hono {
 
   app.post('/api/setup/oauth/disconnect', (c) => c.json(hub.disconnectOAuth()));
 
-  app.post('/api/setup/jules-key', async (c) => {
-    const schema = z.object({ apiKey: z.string().min(1) });
-    const body = schema.parse(await c.req.json());
-    return c.json(hub.saveJulesApiKey(body.apiKey));
-  });
-
   app.post('/api/setup/flow-hotfolder', async (c) => {
     const schema = z.object({ path: z.string().min(1).optional() });
     const raw = await c.req.json().catch(() => ({}));
@@ -353,23 +347,6 @@ export function createServerApp(options: CreateServerAppOptions): Hono {
     );
   });
 
-  // ---- Jules ----
-  app.get('/api/jules/sources', async (c) => c.json({ sources: await hub.listJulesSources() }));
-  app.get('/api/jules/sessions', async (c) => c.json({ sessions: await hub.listJulesSessions() }));
-  app.get('/api/jules/sessions/:id', async (c) => c.json(await hub.getJulesSession(c.req.param('id'))));
-
-  app.post('/api/jules/sessions', async (c) => {
-    const schema = z.object({
-      source: z.string().min(1),
-      prompt: z.string().min(1),
-      title: z.string().optional(),
-      branch: z.string().optional(),
-      dryRun: z.boolean().optional(),
-    });
-    const input = schema.parse(await c.req.json());
-    return c.json(await hub.createJulesSession(input));
-  });
-
   // ---- Antigravity CLI ----
   app.get('/api/antigravity/usage', async (c) => c.json(await hub.getAntigravityUsage()));
 
@@ -439,17 +416,11 @@ export function createServerApp(options: CreateServerAppOptions): Hono {
     return c.json(await hub.runFlowDailyBridge(body));
   });
 
-  app.post('/api/scenarios/delegate-to-jules', async (c) => {
-    const schema = z.object({
-      source: z.string().min(1),
-      prompt: z.string().min(1),
-      title: z.string().optional(),
-      branch: z.string().optional(),
-      createFollowupTask: z.boolean().optional(),
-      dryRun: z.boolean().optional(),
-    });
-    const body = schema.parse(await c.req.json());
-    return c.json(await hub.delegateCodingTaskToJules(body));
+  app.post('/api/scenarios/antigravity-plan', async (c) => {
+    const schema = z.object({ language: z.enum(['en', 'zh']).optional() });
+    const raw = await c.req.json().catch(() => ({}));
+    const body = schema.parse(raw);
+    return c.json(await hub.buildAntigravityQuotaPlan({ language: body.language ?? 'zh' }));
   });
 
   // ---- Static Web UI Serving (standalone mode) ----

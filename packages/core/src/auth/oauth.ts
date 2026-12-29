@@ -54,7 +54,7 @@ export const GOOGLE_CLOUD_LINKS = {
   gcpEnableApis: 'https://console.cloud.google.com/apis/library',
   gcpOAuthConsent: 'https://console.cloud.google.com/apis/credentials/consent',
   gcpCredentials: 'https://console.cloud.google.com/apis/credentials',
-  julesSettings: 'https://jules.google.com/settings#api',
+  antigravityRemote: 'https://antigravity.google/',
   googleFlow: 'https://labs.google/fx/tools/flow',
   notebookLm: 'https://notebooklm.google.com/',
   geminiDeepResearch: 'https://gemini.google.com/app',

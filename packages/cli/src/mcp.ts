@@ -50,7 +50,7 @@ export function createMcpServer(hub: HubClient): McpServer {
 
   server.tool(
     'gpro_radar',
-    'Get aggregated Google AI Pro health, quotas (Antigravity, Drive 5TB, Flow), priority Gmail, Calendar, Tasks, Notebooks, and Jules sessions.',
+    'Get aggregated Google AI Pro health, quotas (Antigravity, Drive 5TB, Flow), priority Gmail, Calendar, Tasks, and Notebooks.',
     {},
     async () => run(() => hub.getProRadar())
   );
@@ -232,33 +232,6 @@ export function createMcpServer(hub: HubClient): McpServer {
   );
 
   server.tool(
-    'gpro_jules_sources',
-    'List GitHub repositories connected to Google Jules.',
-    {},
-    async () => run(() => hub.listJulesSources())
-  );
-
-  server.tool(
-    'gpro_jules_sessions',
-    'List Google Jules cloud coding sessions and PR status.',
-    {},
-    async () => run(() => hub.listJulesSessions())
-  );
-
-  server.tool(
-    'gpro_jules_create_session',
-    'Delegate an asynchronous coding task to Google Jules.',
-    {
-      source: z.string().min(1).describe('Jules source name, e.g. sources/github/owner/repo'),
-      prompt: z.string().min(1),
-      title: z.string().optional(),
-      branch: z.string().optional(),
-      dryRun: z.boolean().optional(),
-    },
-    async (input) => run(() => hub.createJulesSession(input))
-  );
-
-  server.tool(
     'gpro_flow_status',
     'Check Google Flow daily 50-credit claim status, streak, and local hotfolder counts.',
     {},
@@ -291,7 +264,7 @@ export function createMcpServer(hub: HubClient): McpServer {
 
   server.tool(
     'gpro_scenario_morning_brief',
-    'Generate an executive Morning Briefing combining quota, Gmail, Calendar, Tasks, Flow, and Jules.',
+    'Generate an executive Morning Briefing combining Antigravity quotas, Gmail, Calendar, Tasks, and Flow.',
     {
       language: z.enum(['en', 'zh']).optional(),
     },

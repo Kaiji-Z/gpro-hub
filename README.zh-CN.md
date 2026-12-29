@@ -25,7 +25,7 @@
 | 每次都要手动敲命令查 Antigravity 5h / 周额度 | 实时 **Antigravity CLI (`/usage`)** 倒计时进度条与日常面板同屏展示 |
 | 经常忘记 Google Flow 每日 50 积分，提示词四处丢失 | **Flow 每日打卡 + 本地热文件夹**（`prompts/`、`references/`、`outputs/`）+ 一键打开 Chrome |
 | 把 Gemini Deep Research 导出反复复制粘贴进 NotebookLM | **Docs → Gemini Notebook** 桥接，直达 NotebookLM Audio Overview 播客 |
-| 切换网页跟踪 Jules 异步云端编程与 PR | 实时 **Jules v1alpha** 会话状态卡片，支持派发任务并同步创建 Google Tasks |
+| 切换网页跟踪异步云端编程与模型额度 | 实时 **Antigravity 双池额度** + 智能选模建议 + 一键打开 Remote Agents（替代 2026-12-31 停用的 Jules） |
 | 脆弱的 Cookie 抓取和危险的自动发邮件脚本 | **100% 官方合规 API**，Gmail 仅草稿保护，CLI 写操作支持 `--dry-run` |
 | 上手前还要装 `gcloud`、`python`、`gws`、`@google/jules` | **纯 TypeScript 内核** + 5 秒即开即玩的 **Demo 演示模式** |
 

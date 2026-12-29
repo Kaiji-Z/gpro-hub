@@ -17,7 +17,12 @@ export {
   parseNotebookListResponse,
   parseNotebookSourcesResponse,
 } from './services/notebook.js';
-export { parseAntigravityUsage, probeAntigravityUsage } from './services/antigravity.js';
+export {
+  ANTIGRAVITY_REMOTE_URL,
+  parseAntigravityUsage,
+  probeAntigravityUsage,
+  recommendAntigravityTier,
+} from './services/antigravity.js';
 export {
   FLOW_CHROME_URL,
   calculateStreak,
@@ -28,5 +33,5 @@ export {
 } from './services/flow.js';
 export { DemoStore } from './demo/mockProvider.js';
 export { aggregateProRadar } from './radar.js';
-export { buildMorningBriefFromRadar } from './scenarios.js';
+export { buildAntigravityQuotaPlan, buildMorningBriefFromRadar } from './scenarios.js';
 export { HubClient, createHubClient, type HubClientOptions } from './client.js';

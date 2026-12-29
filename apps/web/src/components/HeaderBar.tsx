@@ -23,7 +23,7 @@ const PAGE_TITLES: Record<PageId, Parameters<typeof t>[1]> = {
   drive: 'navDrive',
   notebook: 'navNotebook',
   flow: 'navFlow',
-  jules: 'navJules',
+  antigravity: 'navAntigravity',
   setup: 'navSetup',
   agents: 'navAgents',
 };

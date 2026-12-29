@@ -6,7 +6,6 @@ import {
 } from './auth/oauth.js';
 import { DemoStore } from './demo/mockProvider.js';
 import { aggregateProRadar } from './radar.js';
-import { buildMorningBriefFromRadar } from './scenarios.js';
 import { probeAntigravityUsage } from './services/antigravity.js';
 import * as calendarSvc from './services/calendar.js';
 import * as contactsSvc from './services/contacts.js';
@@ -19,17 +18,17 @@ import {
   recordFlowCheckin,
 } from './services/flow.js';
 import * as gmailSvc from './services/gmail.js';
-import * as julesSvc from './services/jules.js';
 import * as notebookSvc from './services/notebook.js';
 import * as tasksSvc from './services/tasks.js';
+import { buildAntigravityQuotaPlan as buildQuotaPlan, buildMorningBriefFromRadar } from './scenarios.js';
 import type {
+  AntigravityQuotaPlanResult,
   AntigravityUsage,
   CalendarEvent,
   ContactSummary,
   CreateCalendarEventInput,
   CreateDocInput,
   CreateDocResult,
-  CreateJulesSessionInput,
   CreateTaskInput,
   DeepResearchIngestResult,
   DriveFile,
@@ -45,9 +44,6 @@ import type {
   GoogleDocContent,
   HubMode,
   HubModeOption,
-  JulesDelegationResult,
-  JulesSession,
-  JulesSource,
   MorningBriefResult,
   NotebookItem,
   NotebookSource,
@@ -66,10 +62,8 @@ import {
   maskSecret,
   readClientSecret,
   readConfig,
-  readJulesCredentials,
   readTokens,
   saveClientSecret,
-  saveJulesKey,
   updateConfig,
 } from './vault/index.js';
 import { importClientSecretFromDownloads as blindImportDownloads } from './vault/importDownloads.js';
@@ -97,8 +91,7 @@ export class HubClient {
   canUseLive(): boolean {
     const tokens = readTokens(this.vaultDir);
     const secret = readClientSecret(this.vaultDir);
-    const jules = readJulesCredentials(this.vaultDir);
-    return Boolean((secret && tokens?.refresh_token) || (secret && tokens?.access_token) || jules?.apiKey);
+    return Boolean((secret && tokens?.refresh_token) || (secret && tokens?.access_token));
   }
 
   getMode(): HubMode {
@@ -125,7 +118,6 @@ export class HubClient {
     const config = readConfig(this.vaultDir);
     const secret = readClientSecret(this.vaultDir);
     const tokens = readTokens(this.vaultDir);
-    const jules = readJulesCredentials(this.vaultDir);
     const vault = checkVaultPermissions(this.vaultDir);
     const flow = getFlowStatus(this.vaultDir);
     const antigravity = await probeAntigravityUsage({ timeoutMs: 5000 });
@@ -171,11 +163,6 @@ export class HubClient {
         scopes: tokens?.scope ? tokens.scope.split(/\s+/).filter(Boolean) : SCOPE_PRESETS[config.scopePreset],
         hasRefreshToken: Boolean(tokens?.refresh_token),
         expiresAt: tokens?.expiry_date,
-      },
-      jules: {
-        configured: Boolean(jules?.apiKey),
-        apiKeyMasked: maskSecret(jules?.apiKey),
-        updatedAt: jules?.updatedAt,
       },
       antigravity,
       proxy: proxy ?? getProxyStatus(),
@@ -239,15 +226,6 @@ export class HubClient {
     this.activeOAuth = undefined;
     const removed = clearTokens(this.vaultDir);
     return { disconnected: true, removed };
-  }
-
-  saveJulesApiKey(apiKey: string) {
-    const creds = saveJulesKey(this.vaultDir, apiKey);
-    return {
-      configured: true,
-      apiKeyMasked: maskSecret(creds.apiKey),
-      updatedAt: creds.updatedAt,
-    };
   }
 
   setFlowHotfolder(customPath?: string) {
@@ -434,35 +412,6 @@ export class HubClient {
     return notebookSvc.addTextSource(this.vaultDir, options);
   }
 
-  // ---- Jules ----
-  async listJulesSources(): Promise<JulesSource[]> {
-    if (this.getMode() === 'demo') {
-      return this.demoStore.listJulesSources();
-    }
-    return julesSvc.listSources(this.vaultDir);
-  }
-
-  async listJulesSessions(): Promise<JulesSession[]> {
-    if (this.getMode() === 'demo') {
-      return this.demoStore.listJulesSessions();
-    }
-    return julesSvc.listSessions(this.vaultDir);
-  }
-
-  async getJulesSession(sessionId: string): Promise<JulesSession> {
-    if (this.getMode() === 'demo') {
-      return this.demoStore.getJulesSession(sessionId);
-    }
-    return julesSvc.getSession(this.vaultDir, sessionId);
-  }
-
-  async createJulesSession(input: CreateJulesSessionInput): Promise<JulesSession> {
-    if (this.getMode() === 'demo') {
-      return this.demoStore.createJulesSession(input);
-    }
-    return julesSvc.createSession(this.vaultDir, input);
-  }
-
   // ---- Flow ----
   async getFlowStatus(): Promise<FlowStatus> {
     if (this.getMode() === 'demo') {
@@ -497,12 +446,10 @@ export class HubClient {
   async getProRadar(): Promise<ProRadarReport> {
     const mode = this.getMode();
     const tokens = readTokens(this.vaultDir);
-    const jules = readJulesCredentials(this.vaultDir);
     return aggregateProRadar({
       mode,
       accountEmail: mode === 'demo' ? 'demo.builder@gmail.com' : tokens?.email,
       oauthConfigured: Boolean(tokens?.access_token || tokens?.refresh_token),
-      julesConfigured: Boolean(jules?.apiKey),
       getAntigravity: () => this.getAntigravityUsage(),
       getDriveQuota: () => this.getDriveQuota(),
       getRecentDocs: () =>
@@ -513,7 +460,6 @@ export class HubClient {
       getGmail: () => this.searchGmail({ maxResults: 8 }),
       getEvents: () => this.listCalendarEvents({ maxResults: 8 }),
       getTasks: () => this.listTasks(),
-      getJulesSessions: () => this.listJulesSessions(),
       getNotebooks: () => this.listNotebooks(),
     });
   }
@@ -634,36 +580,10 @@ export class HubClient {
     };
   }
 
-  async delegateCodingTaskToJules(options: {
-    source: string;
-    prompt: string;
-    title?: string;
-    branch?: string;
-    createFollowupTask?: boolean;
-    dryRun?: boolean;
-  }): Promise<JulesDelegationResult> {
+  async buildAntigravityQuotaPlan(options: { language?: 'en' | 'zh' } = {}): Promise<AntigravityQuotaPlanResult> {
     const mode = this.getMode();
-    const session = await this.createJulesSession({
-      source: options.source,
-      prompt: options.prompt,
-      title: options.title,
-      branch: options.branch,
-      dryRun: options.dryRun,
-    });
-    let followupTask: TaskItem | undefined;
-    if (options.createFollowupTask) {
-      followupTask = await this.createTask({
-        title: `Review Jules session: ${session.title}`,
-        notes: `Source: ${session.source} (${session.branch})\nSession ID: ${session.id}`,
-        dryRun: options.dryRun,
-      });
-    }
-    return {
-      mode,
-      session,
-      followupTask,
-      dryRun: options.dryRun,
-    };
+    const usage = await this.getAntigravityUsage();
+    return buildQuotaPlan(usage, mode, options.language ?? 'zh');
   }
 }
 

@@ -8,7 +8,7 @@ macOS Desktop (`Tauri 2`), Local Web Workbench (`127.0.0.1`), CLI, and stdio MCP
 
 ## Users
 
-Google AI Pro subscribers and AI power users (primarily Chinese and English readers) who pay for Gmail, Calendar, 5 TB Drive, Docs, Tasks, Gemini Notebook, Deep Research, Google Flow, Jules, and Antigravity — and feel overwhelmed juggling 15 scattered browser tabs or CLI tools. They want an immediately welcoming, intuitive workspace where common tasks take one clear click.
+Google AI Pro subscribers and AI power users (primarily Chinese and English readers) who pay for Gmail, Calendar, 5 TB Drive, Docs, Tasks, Gemini Notebook, Deep Research, Google Flow, and Antigravity (quotas + Remote Agents) — and feel overwhelmed juggling 15 scattered browser tabs or CLI tools. They want an immediately welcoming, intuitive workspace where common tasks take one clear click.
 
 ## Product Purpose
 

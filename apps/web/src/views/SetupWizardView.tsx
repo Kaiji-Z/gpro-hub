@@ -7,7 +7,6 @@ import {
   Download,
   ExternalLink,
   Info,
-  KeyRound,
   ShieldCheck,
   Upload,
 } from 'lucide-react';
@@ -67,7 +66,6 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
   const [dragOver, setDragOver] = useState(false);
   // Default to workspace (6 core APIs) so users are never blocked by Notebook preview API access.
   const [preset, setPreset] = useState<'workspace' | 'all' | 'notebook' | 'core'>('workspace');
-  const [julesKey, setJulesKey] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -84,20 +82,16 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
 
   const progressSteps = [
     {
-      title: lang === 'zh' ? '准备 Google 凭证' : 'Prepare Google JSON',
+      title: lang === 'zh' ? '准备 Google 凭证（7 API）' : 'Prepare Google JSON (7 APIs)',
       done: setup.clientSecret.configured,
     },
     {
-      title: lang === 'zh' ? '导入 JSON 文件' : 'Import JSON file',
+      title: lang === 'zh' ? '一键盲导入 JSON' : 'Blind-import JSON',
       done: setup.clientSecret.configured,
     },
     {
-      title: lang === 'zh' ? 'Chrome 授权登录' : 'Authorize in Chrome',
+      title: lang === 'zh' ? '浏览器授权完成连接' : 'Authorize in Chrome',
       done: setup.oauth.connected,
-    },
-    {
-      title: lang === 'zh' ? '可选：Jules 密钥' : 'Optional: Jules key',
-      done: setup.jules.configured,
     },
   ];
 
@@ -190,21 +184,6 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
           '5. Once downloaded, run `gpro-hub setup import-downloads --json` to blindly import into ~/.gpro-hub (0600) and remove the Downloads copy, then open the Chrome consent URL and stop before Allow.',
         ].join('\n');
 
-  const handleSaveJules = async () => {
-    if (!julesKey.trim()) return;
-    setBusy(true);
-    try {
-      await api.saveJulesKey(julesKey.trim());
-      setJulesKey('');
-      await onRefresh();
-      onNotify(lang === 'zh' ? 'Jules 密钥已安全保存' : 'Jules key saved');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : String(err), 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <div className="space-y-6">
       <div>
@@ -214,8 +193,8 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
         </p>
       </div>
 
-      {/* Horizontal Step Progress Strip */}
-      <div className="surface-panel p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+      {/* Horizontal Step Progress Strip (Clean 3-Step Flow) */}
+      <div className="surface-panel p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
         {progressSteps.map((step, idx) => (
           <div key={step.title} className="surface-inset px-3.5 py-2.5 flex items-center gap-2.5">
             {step.done ? (
@@ -243,7 +222,7 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
           >
             <div
               className="w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0"
-              style={{ backgroundColor: 'var(--svc-jules-tint)', color: 'var(--svc-jules-ink)' }}
+              style={{ backgroundColor: 'var(--svc-agy-tint)', color: 'var(--svc-agy-ink)' }}
             >
               <Bot size={17} aria-hidden="true" />
             </div>
@@ -280,7 +259,7 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
         {showAgentGuide && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-2 hairline-t">
             <div className="surface-inset p-4 space-y-2 text-[13px]">
-              <div className="font-semibold" style={{ color: 'var(--svc-jules-ink)' }}>
+              <div className="font-semibold" style={{ color: 'var(--svc-agy-ink)' }}>
                 {lang === 'zh' ? 'Agent 自动代劳' : 'Agent automates'}
               </div>
               <ul className="m-0 pl-4 space-y-1" style={{ color: 'var(--ink-secondary)' }}>
@@ -886,40 +865,28 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
         )}
       </section>
 
-      {/* Step 3: Optional Jules Key */}
+      {/* Step 3: Local Diagnostics (replaces retired Jules step) */}
       <section className="surface-panel p-5 sm:p-6 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[16px] font-semibold flex items-center gap-2">
-            <KeyRound size={17} aria-hidden="true" style={{ color: 'var(--svc-jules-ink)' }} />
-            {lang === 'zh' ? '3. 可选：连接 Jules 云端编程' : '3. Optional: Connect Jules'}
+            <ShieldCheck size={17} aria-hidden="true" style={{ color: 'var(--svc-agy-ink)' }} />
+            {lang === 'zh' ? '3. 本机连接诊断（Antigravity 与系统代理）' : '3. Local diagnostics (Antigravity & proxy)'}
           </h2>
-          <button type="button" onClick={() => void openExternal(setup.links.julesSettings)} className="btn-quiet text-[12.5px] h-7 px-2">
-            {lang === 'zh' ? '获取密钥' : 'Get key'}
+          <button
+            type="button"
+            onClick={() => void openExternal(setup.links.antigravityRemote)}
+            className="btn-quiet text-[12.5px] h-7 px-2"
+          >
+            {lang === 'zh' ? '打开 Antigravity 云端代理' : 'Antigravity Remote Agents'}
             <ExternalLink size={12} aria-hidden="true" />
           </button>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <input
-            type="password"
-            value={julesKey}
-            onChange={(e) => setJulesKey(e.target.value)}
-            placeholder={
-              setup.jules.configured
-                ? `${lang === 'zh' ? '已保存' : 'Saved'}: ${setup.jules.apiKeyMasked}`
-                : lang === 'zh' ? '粘贴 Jules 密钥...' : 'Paste Jules API key...'
-            }
-            className="field-input flex-1 h-10 px-3"
-          />
-          <button
-            type="button"
-            disabled={busy || !julesKey.trim()}
-            onClick={() => void handleSaveJules()}
-            className="btn-primary h-10 px-5 shrink-0"
-          >
-            {lang === 'zh' ? '保存密钥' : 'Save key'}
-          </button>
-        </div>
+        <p className="text-[13px]" style={{ color: 'var(--ink-secondary)' }}>
+          {lang === 'zh'
+            ? '无需配置任何额外 API 密钥：Antigravity CLI（agy）额度会自动只读探测，系统代理也会自动识别并绕过本地回环地址。'
+            : 'No extra API keys needed: Antigravity CLI (agy) quotas are auto-probed read-only, and your system proxy is detected automatically with loopback bypass.'}
+        </p>
 
         {/* Collapsible Technical Details for Power Users */}
         <div className="pt-2 hairline-t">
@@ -933,7 +900,7 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
               aria-hidden="true"
               className={`transition-transform ${showVaultDetail ? 'rotate-180' : ''}`}
             />
-            {lang === 'zh' ? '查看本机安全存储详情' : 'View local storage details'}
+            {lang === 'zh' ? '查看本机安全存储与代理详情' : 'View local storage & proxy details'}
           </button>
           {showVaultDetail && (
             <div className="surface-inset mt-2 p-3.5 text-[12px] space-y-1.5" style={{ color: 'var(--ink-secondary)' }}>
@@ -954,7 +921,9 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
               </div>
               <div>
                 {lang === 'zh' ? 'Antigravity 命令行：' : 'Antigravity CLI: '}
-                {setup.antigravity.available ? 'Detected' : 'Not found'}
+                {setup.antigravity.available
+                  ? lang === 'zh' ? '已自动检测到（agy）' : 'Detected (agy)'
+                  : lang === 'zh' ? '未检测到' : 'Not found'}
               </div>
             </div>
           )}

@@ -119,26 +119,23 @@ export interface NotebookSource {
   createdAt: string;
 }
 
-export interface JulesSource {
-  name: string;
-  id: string;
-  owner: string;
-  repo: string;
-  defaultBranch: string;
-  url?: string;
+export interface AntigravityRecommendation {
+  tier: 'heavy' | 'balanced' | 'conserve' | 'use_3p' | 'unavailable';
+  suggestedModel: string;
+  headlineZh: string;
+  headlineEn: string;
+  detailZh: string;
+  detailEn: string;
 }
 
-export interface JulesSession {
-  id: string;
-  title: string;
-  prompt: string;
-  source: string;
-  branch: string;
-  state: string;
-  prUrl?: string;
-  prNumber?: number;
-  summary?: string;
-  updatedAt: string;
+export interface AntigravityQuotaPlan {
+  mode: 'demo' | 'live';
+  generatedAt: string;
+  language: 'en' | 'zh';
+  usage: AntigravityUsage;
+  recommendation: AntigravityRecommendation;
+  remoteAgentsUrl: string;
+  summary: string;
 }
 
 export interface ServiceHealthItem {
@@ -161,7 +158,6 @@ export interface ProRadarReport {
   priorityEmails: GmailSummary[];
   todayEvents: CalendarEvent[];
   openTasks: TaskItem[];
-  julesSessions: JulesSession[];
   notebooks: NotebookItem[];
   recentDocs: DriveFile[];
 }
@@ -191,10 +187,6 @@ export interface SetupStatus {
     scopes: string[];
     hasRefreshToken: boolean;
   };
-  jules: {
-    configured: boolean;
-    apiKeyMasked?: string;
-  };
   antigravity: AntigravityUsage;
   proxy?: {
     active: boolean;
@@ -213,7 +205,7 @@ export interface SetupStatus {
     gcpEnableApis: string;
     gcpOAuthConsent: string;
     gcpCredentials: string;
-    julesSettings: string;
+    antigravityRemote: string;
     googleFlow: string;
     notebookLm: string;
     geminiDeepResearch: string;
@@ -290,12 +282,6 @@ export class ApiClient {
   }
   disconnectOAuth() {
     return this.request<{ disconnected: boolean }>('/api/setup/oauth/disconnect', { method: 'POST' });
-  }
-  saveJulesKey(apiKey: string) {
-    return this.request<{ configured: boolean; apiKeyMasked?: string }>('/api/setup/jules-key', {
-      method: 'POST',
-      body: JSON.stringify({ apiKey }),
-    });
   }
 
   getGmailMessages(q = 'in:inbox') {
@@ -378,13 +364,6 @@ export class ApiClient {
     });
   }
 
-  getJulesSources() {
-    return this.request<{ sources: JulesSource[] }>('/api/jules/sources');
-  }
-  getJulesSessions() {
-    return this.request<{ sessions: JulesSession[] }>('/api/jules/sessions');
-  }
-
   checkinFlow(note?: string) {
     return this.request<FlowStatus>('/api/flow/checkin', {
       method: 'POST',
@@ -420,16 +399,10 @@ export class ApiClient {
       body: JSON.stringify(payload),
     });
   }
-  delegateToJules(payload: {
-    source: string;
-    prompt: string;
-    title?: string;
-    branch?: string;
-    createFollowupTask?: boolean;
-  }) {
-    return this.request<{ session: JulesSession; followupTask?: TaskItem }>('/api/scenarios/delegate-to-jules', {
+  antigravityPlan(language: 'en' | 'zh') {
+    return this.request<AntigravityQuotaPlan>('/api/scenarios/antigravity-plan', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ language }),
     });
   }
 }

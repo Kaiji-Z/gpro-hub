@@ -7,10 +7,8 @@ import {
   maskSecret,
   parseAndValidateClientSecret,
   readClientSecret,
-  readJulesCredentials,
   readTokens,
   saveClientSecret,
-  saveJulesKey,
   saveTokens,
 } from '../src/vault/index.js';
 import { importClientSecretFromDownloads } from '../src/vault/importDownloads.js';
@@ -46,7 +44,6 @@ describe('vault permissions & secret handling', () => {
       refresh_token: '1//fake-refresh',
       email: 'tester@example.com',
     });
-    saveJulesKey(vault, 'jules-key-9876543210');
 
     const report = checkVaultPermissions(vault);
     expect(report.exists).toBe(true);
@@ -61,7 +58,6 @@ describe('vault permissions & secret handling', () => {
 
     expect(readClientSecret(vault)?.project_id).toBe('my-gpro-project');
     expect(readTokens(vault)?.email).toBe('tester@example.com');
-    expect(readJulesCredentials(vault)?.apiKey).toBe('jules-key-9876543210');
   });
 
   it('preserves existing refresh_token when updating access_token', () => {

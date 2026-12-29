@@ -1,3 +1,4 @@
+import { recommendAntigravityTier } from './services/antigravity.js';
 import type {
   AntigravityUsage,
   CalendarEvent,
@@ -6,7 +7,6 @@ import type {
   FlowStatus,
   GmailMessageSummary,
   HubMode,
-  JulesSession,
   NotebookItem,
   ProRadarReport,
   ServiceHealthItem,
@@ -17,7 +17,6 @@ export interface RadarDependencies {
   mode: HubMode;
   accountEmail?: string;
   oauthConfigured: boolean;
-  julesConfigured: boolean;
   getAntigravity: () => Promise<AntigravityUsage>;
   getDriveQuota: () => Promise<DriveQuota>;
   getRecentDocs: () => Promise<DriveFile[]>;
@@ -25,7 +24,6 @@ export interface RadarDependencies {
   getGmail: () => Promise<GmailMessageSummary[]>;
   getEvents: () => Promise<CalendarEvent[]>;
   getTasks: () => Promise<TaskItem[]>;
-  getJulesSessions: () => Promise<JulesSession[]>;
   getNotebooks: () => Promise<NotebookItem[]>;
 }
 
@@ -43,7 +41,7 @@ async function timed<T>(
 }
 
 export async function aggregateProRadar(deps: RadarDependencies): Promise<ProRadarReport> {
-  const [agy, quota, docs, flow, gmail, events, tasks, jules, notebooks] = await Promise.all([
+  const [agy, quota, docs, flow, gmail, events, tasks, notebooks] = await Promise.all([
     timed(deps.getAntigravity),
     timed(deps.getDriveQuota),
     timed(deps.getRecentDocs),
@@ -51,7 +49,6 @@ export async function aggregateProRadar(deps: RadarDependencies): Promise<ProRad
     timed(deps.getGmail),
     timed(deps.getEvents),
     timed(deps.getTasks),
-    timed(deps.getJulesSessions),
     timed(deps.getNotebooks),
   ]);
 
@@ -123,17 +120,8 @@ export async function aggregateProRadar(deps: RadarDependencies): Promise<ProRad
     latencyMs: notebooks.latencyMs,
     detail: notebooks.ok ? `${notebooks.value.length} notebooks` : notebooks.error,
     actionHint: !notebooks.ok
-      ? notebooks.hint ?? 'Preview API may require GCP allowlist; use NotebookLM Chrome deep link.'
+      ? notebooks.hint ?? 'Preview API may require GCP access; use NotebookLM Chrome deep link.'
       : undefined,
-  });
-
-  services.push({
-    id: 'jules',
-    name: 'Jules Cloud Agent',
-    status: jules.ok ? okStatus : deps.julesConfigured ? 'error' : 'unconfigured',
-    latencyMs: jules.latencyMs,
-    detail: jules.ok ? `${jules.value.length} coding sessions` : jules.error,
-    actionHint: !jules.ok ? jules.hint ?? 'Add Jules API key in Setup Wizard.' : undefined,
   });
 
   const agyData: AntigravityUsage = agy.ok
@@ -146,13 +134,14 @@ export async function aggregateProRadar(deps: RadarDependencies): Promise<ProRad
         errorMessage: agy.error,
         buckets: [],
       };
+  const rec = recommendAntigravityTier(agyData);
   services.push({
     id: 'antigravity',
     name: 'Antigravity CLI',
     status: agyData.available ? (agyData.source === 'demo' ? 'demo' : 'connected') : 'warning',
     latencyMs: agy.latencyMs,
     detail: agyData.available
-      ? `${agyData.buckets.find((b) => b.id === 'gemini-5h')?.remainingPercent ?? '—'}% Gemini 5h remaining`
+      ? `${agyData.buckets.find((b) => b.id === 'gemini-5h')?.remainingPercent ?? '—'}% Gemini 5h · ${rec.suggestedModel}`
       : agyData.errorMessage ?? 'agy CLI not detected',
   });
 
@@ -192,7 +181,6 @@ export async function aggregateProRadar(deps: RadarDependencies): Promise<ProRad
     priorityEmails: gmail.ok ? gmail.value.slice(0, 6) : [],
     todayEvents: events.ok ? events.value.slice(0, 6) : [],
     openTasks: openTasks.slice(0, 8),
-    julesSessions: jules.ok ? jules.value.slice(0, 6) : [],
     notebooks: notebooks.ok ? notebooks.value.slice(0, 6) : [],
     recentDocs: docs.ok ? docs.value.slice(0, 6) : [],
   };

@@ -28,7 +28,7 @@ Used sparingly on icon badges, active dots, and progress tracks so users recogni
 | 5 TB Drive, Docs & Tasks (`Emerald`) | `#047857` | `#ECFDF5` | `#34D399` | `rgba(16, 185, 129, 0.16)` |
 | Flow Video & Daily Credits (`Amber`) | `#B45309` | `#FFFBEB` | `#FBBF24` | `rgba(245, 158, 11, 0.16)` |
 | Gemini Notebook & Research (`Coral`) | `#C2410C` | `#FFF7ED` | `#FB923C` | `rgba(249, 115, 22, 0.16)` |
-| Jules & Antigravity (`Indigo`) | `#4338CA` | `#EEF2FF` | `#A5B4FC` | `rgba(99, 102, 241, 0.18)` |
+| Antigravity Quotas & Remote Agents (`Indigo`) | `#4338CA` | `#EEF2FF` | `#A5B4FC` | `rgba(99, 102, 241, 0.18)` |
 
 ## Typography
 

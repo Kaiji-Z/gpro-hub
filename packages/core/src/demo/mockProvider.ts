@@ -6,7 +6,6 @@ import type {
   CreateCalendarEventInput,
   CreateDocInput,
   CreateDocResult,
-  CreateJulesSessionInput,
   CreateTaskInput,
   DriveFile,
   DriveQuota,
@@ -19,8 +18,6 @@ import type {
   GmailMessageDetail,
   GmailMessageSummary,
   GoogleDocContent,
-  JulesSession,
-  JulesSource,
   NotebookItem,
   NotebookSource,
   TaskItem,
@@ -61,8 +58,6 @@ export class DemoStore {
   private contacts: ContactSummary[];
   private notebooks: NotebookItem[];
   private sources: NotebookSource[];
-  private julesSources: JulesSource[];
-  private julesSessions: JulesSession[];
   private flowHotfolderPath: string;
   private flowCheckins: FlowStatus['recentCheckins'];
   private flowPacks: FlowPromptPack[];
@@ -82,20 +77,20 @@ export class DemoStore {
         unread: true,
         labels: ['INBOX', 'UNREAD', 'IMPORTANT'],
         bodyText:
-          'Hi,\n\nTried the gpro-hub demo dashboard on macOS today. Having the Antigravity 5h/weekly countdown gauge right beside the 5TB Drive bar and Jules PR list saved us from hitting quota mid-sprint.\n\nTwo quick requests before launch:\n1. Make sure Gmail stays draft-only by default.\n2. Add a one-click prompt pack generator for our daily Google Flow 50 credits.\n\nBest,\nMaya',
+          'Hi,\n\nTried the gpro-hub demo dashboard on macOS today. Having the Antigravity 5h/weekly countdown gauge right beside the 5TB Drive bar saved us from hitting quota mid-sprint.\n\nTwo quick requests before launch:\n1. Make sure Gmail stays draft-only by default.\n2. Add a one-click prompt pack generator for our daily Google Flow 50 credits.\n\nBest,\nMaya',
       },
       {
         id: 'demo-mail-2',
         threadId: 'thread-102',
         from: 'Google Cloud Notifications <cloud-noreply@google.com>',
         to: 'you@gmail.com',
-        subject: 'Jules API preview key active on project gpro-hub-local',
-        snippet: 'Your X-Goog-Api-Key for jules.googleapis.com/v1alpha is active. Manage usage limits inside Jules settings.',
+        subject: 'Antigravity Remote Agents now included in your AI Pro quota',
+        snippet: 'Use your rolling 5h and weekly Gemini or Claude/GPT quota pools for async cloud coding tasks at antigravity.google.',
         date: isoFromNow(-2.5 * 3600_000),
         unread: true,
         labels: ['INBOX', 'UNREAD'],
         bodyText:
-          'Your Jules API preview key is now active on project gpro-hub-local.\n\nNo third-party servers are required — keep your key stored locally with 0600 permissions inside ~/.gpro-hub/jules.json.\n\nNext steps: link a GitHub repository in Jules and dispatch your first async PR task.',
+          'Google has consolidated async cloud coding into Antigravity Remote Agents (https://antigravity.google/).\n\nCheck your local agy CLI quota gauges inside gpro-hub before launching long-running tasks, and switch to Gemini Helium or the independent Claude/GPT pool when Gemini 5h is tight.',
       },
       {
         id: 'demo-mail-3',
@@ -116,12 +111,12 @@ export class DemoStore {
         from: 'GitHub <notifications@github.com>',
         to: 'you@gmail.com',
         subject: '[gpro-hub/core] PR #42 ready: OAuth PKCE loopback hardening',
-        snippet: 'jules-bot opened pull request #42: Add CSRF state verification and S256 PKCE to desktop loopback OAuth flow.',
+        snippet: 'Antigravity agent opened pull request #42: Add CSRF state verification and S256 PKCE to desktop loopback OAuth flow.',
         date: isoFromNow(-14 * 3600_000),
         unread: false,
         labels: ['INBOX'],
         bodyText:
-          'jules-bot opened PR #42 in gpro-hub/core.\n\nSummary:\n- Adds S256 PKCE challenge\n- Enforces 0600 atomic writes for tokens.json\n- Verified with 14 passing Vitest cases.',
+          'Antigravity agent opened PR #42 in gpro-hub/core.\n\nSummary:\n- Adds S256 PKCE challenge\n- Enforces 0600 atomic writes for tokens.json\n- Verified with passing Vitest cases.',
       },
       {
         id: 'demo-mail-5',
@@ -161,7 +156,7 @@ export class DemoStore {
       },
       {
         id: 'demo-evt-3',
-        summary: 'Review Jules Cloud PR #42 & Release Cut',
+        summary: 'Review Antigravity Remote PR #42 & Release Cut',
         start: todayAt(16, 0),
         end: todayAt(16, 45),
         location: 'GitHub / Desktop',
@@ -292,7 +287,7 @@ export class DemoStore {
             '## Recommended Next Steps',
             '- Standardize folder taxonomy (`00_Inbox`, `01_DeepResearch`, `02_Flow_Media`, `03_Archives`).',
             '- Track daily Flow 50-credit allocations inside a local hotfolder.',
-            '- Delegate isolated PR tasks asynchronously via Jules v1alpha API.',
+            '- Launch async coding sessions via Antigravity Remote Agents while monitoring 5h/weekly quotas.',
           ].join('\n'),
         },
       ],
@@ -351,7 +346,7 @@ export class DemoStore {
       {
         id: 'demo-task-4',
         taskListId: 'list-launch',
-        title: 'Review Jules PR #42 PKCE loopback tests',
+        title: 'Review PKCE loopback tests & Antigravity quota plan',
         due: todayAt(16, 30),
         completed: false,
       },
@@ -478,74 +473,6 @@ export class DemoStore {
         url: 'https://v2.tauri.app/security/',
         status: 'ready',
         createdAt: isoFromNow(-48 * 3600_000),
-      },
-    ];
-
-    this.julesSources = [
-      {
-        name: 'sources/github/acme/gpro-hub',
-        id: 'github-acme-gpro-hub',
-        owner: 'acme',
-        repo: 'gpro-hub',
-        defaultBranch: 'main',
-        url: 'https://github.com/acme/gpro-hub',
-      },
-      {
-        name: 'sources/github/acme/agent-skills',
-        id: 'github-acme-agent-skills',
-        owner: 'acme',
-        repo: 'agent-skills',
-        defaultBranch: 'main',
-        url: 'https://github.com/acme/agent-skills',
-      },
-      {
-        name: 'sources/github/acme/video-pipeline',
-        id: 'github-acme-video-pipeline',
-        owner: 'acme',
-        repo: 'video-pipeline',
-        defaultBranch: 'develop',
-        url: 'https://github.com/acme/video-pipeline',
-      },
-    ];
-
-    this.julesSessions = [
-      {
-        id: 'jules-1042',
-        name: 'sessions/jules-1042',
-        title: 'Harden OAuth PKCE loopback callback & CSRF state',
-        prompt: 'Verify S256 PKCE code challenge, enforce strict state equality, and add unit tests.',
-        source: 'sources/github/acme/gpro-hub',
-        branch: 'main',
-        state: 'COMPLETED',
-        prUrl: 'https://github.com/acme/gpro-hub/pull/42',
-        prNumber: 42,
-        summary: 'PR #42 opened with atomic 0600 token writes and CSRF state verification.',
-        createdAt: isoFromNow(-18 * 3600_000),
-        updatedAt: isoFromNow(-14 * 3600_000),
-      },
-      {
-        id: 'jules-1043',
-        name: 'sessions/jules-1043',
-        title: 'Add Flow hotfolder drag-and-drop file watcher spec',
-        prompt: 'Design an opt-in fs.watch bridge that indexes new Veo 3 MP4 clips under outputs/.',
-        source: 'sources/github/acme/gpro-hub',
-        branch: 'main',
-        state: 'IN_PROGRESS',
-        summary: 'Drafting watcher debounce logic and Vitest fixtures.',
-        createdAt: isoFromNow(-2 * 3600_000),
-        updatedAt: isoFromNow(-12 * 60_000),
-      },
-      {
-        id: 'jules-1044',
-        name: 'sessions/jules-1044',
-        title: 'Sync bilingual SKILL.md trigger examples',
-        prompt: 'Add concise English and Chinese trigger keywords for Orca and Claude Code.',
-        source: 'sources/github/acme/agent-skills',
-        branch: 'main',
-        state: 'AWAITING_USER_FEEDBACK',
-        summary: 'Waiting for confirmation on MCP tool naming prefix.',
-        createdAt: isoFromNow(-6 * 3600_000),
-        updatedAt: isoFromNow(-45 * 60_000),
       },
     ];
 
@@ -894,42 +821,6 @@ export class DemoStore {
       }
     }
     return src;
-  }
-
-  listJulesSources(): JulesSource[] {
-    return [...this.julesSources];
-  }
-
-  listJulesSessions(): JulesSession[] {
-    return [...this.julesSessions];
-  }
-
-  getJulesSession(id: string): JulesSession {
-    const found = this.julesSessions.find((s) => s.id === id);
-    if (!found) throw new Error(`Demo Jules session "${id}" not found.`);
-    return { ...found };
-  }
-
-  createJulesSession(input: CreateJulesSessionInput): JulesSession {
-    const id = input.dryRun ? `dryrun-jules-${Date.now()}` : `jules-${1045 + this.julesSessions.length}`;
-    const session: JulesSession = {
-      id,
-      name: `sessions/${id}`,
-      title: input.title?.trim() || input.prompt.slice(0, 64),
-      prompt: input.prompt,
-      source: input.source,
-      branch: input.branch?.trim() || 'main',
-      state: 'QUEUED',
-      summary: input.dryRun
-        ? 'Dry-run preview: no remote Jules session created.'
-        : 'Queued in Demo Mode — remote coding agent sandbox spinning up.',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-    if (!input.dryRun) {
-      this.julesSessions.unshift(session);
-    }
-    return session;
   }
 
   getFlowStatus(): FlowStatus {

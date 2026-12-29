@@ -67,7 +67,7 @@ export function AgentsView({ setup, lang, onNotify }: AgentsViewProps) {
         <section className="surface-panel p-5 sm:p-6 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-[16px] font-semibold flex items-center gap-2">
-              <Bot size={17} aria-hidden="true" style={{ color: 'var(--svc-jules-ink)' }} />
+              <Bot size={17} aria-hidden="true" style={{ color: 'var(--svc-agy-ink)' }} />
               Claude Code / Cursor / Antigravity (MCP)
             </h2>
             <button type="button" onClick={() => void copy(mcpJson)} className="btn-secondary h-8">
@@ -77,8 +77,8 @@ export function AgentsView({ setup, lang, onNotify }: AgentsViewProps) {
           </div>
           <p className="text-[13.5px] max-w-[68ch]" style={{ color: 'var(--ink-secondary)' }}>
             {lang === 'zh'
-              ? '粘贴到你的 AI 工具 MCP 设置里，即可直接调用 27 个本地 Google AI Pro 工具。连好真实账号后去掉 "--demo" 即可。'
-              : 'Paste into your assistant MCP settings to expose all 27 local Google AI Pro tools. Remove "--demo" once connected.'}
+              ? '粘贴到你的 AI 工具 MCP 设置里，即可直接调用 24 个本地 Google AI Pro 工具。连好真实账号后去掉 "--demo" 即可。'
+              : 'Paste into your assistant MCP settings to expose all 24 local Google AI Pro tools. Remove "--demo" once connected.'}
           </p>
           <pre className="code-block">{mcpJson}</pre>
         </section>

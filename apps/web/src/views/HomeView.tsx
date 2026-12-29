@@ -3,11 +3,11 @@ import {
   Calendar,
   Check,
   ChevronRight,
+  Cloud,
   Compass,
   ExternalLink,
   Film,
   Gauge,
-  GitBranch,
   HardDrive,
   Headphones,
   Mail,
@@ -49,9 +49,6 @@ export function HomeView({
   const [adding, setAdding] = useState(false);
 
   const unreadCount = radar.priorityEmails.filter((e) => e.unread).length;
-  const activeJulesCount = radar.julesSessions.filter((s) =>
-    ['QUEUED', 'PLANNING', 'IN_PROGRESS', 'AWAITING_USER_FEEDBACK'].includes(s.state)
-  ).length;
   const g5 = radar.antigravity.buckets.find((b) => b.id === 'gemini-5h');
   const gw = radar.antigravity.buckets.find((b) => b.id === 'gemini-weekly');
   const quotaLabel = radar.antigravity.available
@@ -105,13 +102,19 @@ export function HomeView({
       meta: flowLabel,
     },
     {
-      id: 'jules' as const,
-      title: t(lang, 'quickJulesTitle'),
-      desc: t(lang, 'quickJulesDesc'),
-      icon: GitBranch,
-      inkVar: '--svc-jules-ink',
-      tintVar: '--svc-jules-tint',
-      meta: lang === 'zh' ? `${activeJulesCount} 个任务进行中` : `${activeJulesCount} active`,
+      id: 'antigravity' as const,
+      title: t(lang, 'quickAgyTitle'),
+      desc: t(lang, 'quickAgyDesc'),
+      icon: Gauge,
+      inkVar: '--svc-agy-ink',
+      tintVar: '--svc-agy-tint',
+      meta: radar.antigravity.available
+        ? lang === 'zh'
+          ? `5h 剩 ${g5?.remainingPercent ?? 0}%`
+          : `5h ${g5?.remainingPercent ?? 0}% left`
+        : lang === 'zh'
+          ? '未检测 CLI'
+          : 'CLI offline',
     },
   ];
 
@@ -197,25 +200,25 @@ export function HomeView({
       items: [
         {
           id: 'antigravity',
-          name: lang === 'zh' ? 'Antigravity 额度' : 'Antigravity Quotas',
-          desc: lang === 'zh' ? '5 小时与每周滚动额度余量与恢复倒计时' : 'Live 5-hour and weekly quota reset countdowns',
+          name: lang === 'zh' ? 'Antigravity 实时额度' : 'Antigravity Quotas',
+          desc: lang === 'zh' ? 'Gemini 与 Claude/GPT 双池余量与恢复倒计时' : 'Live Gemini and Claude/GPT quota reset countdowns',
           status: quotaLabel,
           mode: 'direct',
           icon: Gauge,
-          inkVar: '--svc-jules-ink',
-          tintVar: '--svc-jules-tint',
-          onClick: () => onNavigate('jules'),
+          inkVar: '--svc-agy-ink',
+          tintVar: '--svc-agy-tint',
+          onClick: () => onNavigate('antigravity'),
         },
         {
-          id: 'jules',
-          name: lang === 'zh' ? 'Jules 云端编程' : 'Jules Cloud Coding',
-          desc: lang === 'zh' ? '给 GitHub 仓库派发异步任务并跟踪 PR' : 'Assign repository tasks and follow pull requests',
-          status: lang === 'zh' ? `${activeJulesCount} 个任务进行中` : `${activeJulesCount} active`,
-          mode: 'direct',
-          icon: GitBranch,
-          inkVar: '--svc-jules-ink',
-          tintVar: '--svc-jules-tint',
-          onClick: () => onNavigate('jules'),
+          id: 'antigravity-remote',
+          name: lang === 'zh' ? 'Antigravity 云端代理' : 'Antigravity Remote Agents',
+          desc: lang === 'zh' ? '共享 AI Pro 额度池的云端异步编程（替代已停用 Jules）' : 'Async cloud coding replacing retired Jules',
+          status: lang === 'zh' ? '浏览器一键直达' : 'Launch in Chrome',
+          mode: 'chrome',
+          icon: Cloud,
+          inkVar: '--svc-agy-ink',
+          tintVar: '--svc-agy-tint',
+          onClick: () => void openExternal('https://antigravity.google/'),
         },
       ],
     },

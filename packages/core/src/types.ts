@@ -82,11 +82,6 @@ export interface StoredTokens {
   updatedAt: string;
 }
 
-export interface JulesCredentials {
-  apiKey: string;
-  updatedAt: string;
-}
-
 export interface FlowCheckinEntry {
   date: string; // YYYY-MM-DD local
   credits: number;
@@ -300,38 +295,6 @@ export interface NotebookSource {
   createdAt: string;
 }
 
-export interface JulesSource {
-  name: string;
-  id: string;
-  owner: string;
-  repo: string;
-  defaultBranch: string;
-  url?: string;
-}
-
-export interface JulesSession {
-  id: string;
-  name: string;
-  title: string;
-  prompt: string;
-  source: string;
-  branch: string;
-  state: 'QUEUED' | 'PLANNING' | 'IN_PROGRESS' | 'AWAITING_USER_FEEDBACK' | 'COMPLETED' | 'FAILED';
-  prUrl?: string;
-  prNumber?: number;
-  summary?: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CreateJulesSessionInput {
-  source: string;
-  prompt: string;
-  title?: string;
-  branch?: string;
-  dryRun?: boolean;
-}
-
 export interface AntigravityBucket {
   id: string;
   groupName: string;
@@ -353,6 +316,25 @@ export interface AntigravityUsage {
   buckets: AntigravityBucket[];
 }
 
+export interface AntigravityRecommendation {
+  tier: 'heavy' | 'balanced' | 'conserve' | 'use_3p' | 'unavailable';
+  suggestedModel: string;
+  headlineZh: string;
+  headlineEn: string;
+  detailZh: string;
+  detailEn: string;
+}
+
+export interface AntigravityQuotaPlanResult {
+  mode: HubMode;
+  generatedAt: string;
+  language: 'en' | 'zh';
+  usage: AntigravityUsage;
+  recommendation: AntigravityRecommendation;
+  remoteAgentsUrl: string;
+  summary: string;
+}
+
 export interface ServiceHealthItem {
   id:
     | 'oauth'
@@ -362,7 +344,6 @@ export interface ServiceHealthItem {
     | 'docs'
     | 'tasks'
     | 'notebook'
-    | 'jules'
     | 'antigravity'
     | 'flow';
   name: string;
@@ -383,7 +364,6 @@ export interface ProRadarReport {
   priorityEmails: GmailMessageSummary[];
   todayEvents: CalendarEvent[];
   openTasks: TaskItem[];
-  julesSessions: JulesSession[];
   notebooks: NotebookItem[];
   recentDocs: DriveFile[];
 }
@@ -398,9 +378,10 @@ export interface MorningBriefResult {
     unreadEmails: number;
     todayEvents: number;
     openTasks: number;
-    activeJulesSessions: number;
     flowReady: boolean;
     gemini5hPercent: number | null;
+    geminiWeeklyPercent: number | null;
+    thirdParty5hPercent: number | null;
   };
 }
 
@@ -423,13 +404,6 @@ export interface FlowDailyBridgeResult {
   flowStatus: FlowStatus;
   pack: FlowPromptPack;
   chromeFlowUrl: string;
-  dryRun?: boolean;
-}
-
-export interface JulesDelegationResult {
-  mode: HubMode;
-  session: JulesSession;
-  followupTask?: TaskItem;
   dryRun?: boolean;
 }
 
@@ -466,11 +440,6 @@ export interface SetupStatus {
     hasRefreshToken: boolean;
     expiresAt?: number;
   };
-  jules: {
-    configured: boolean;
-    apiKeyMasked?: string;
-    updatedAt?: string;
-  };
   antigravity: AntigravityUsage;
   proxy: ProxyStatus;
   flow: {
@@ -484,7 +453,7 @@ export interface SetupStatus {
     gcpEnableApis: string;
     gcpOAuthConsent: string;
     gcpCredentials: string;
-    julesSettings: string;
+    antigravityRemote: string;
     googleFlow: string;
     notebookLm: string;
     geminiDeepResearch: string;

@@ -56,6 +56,19 @@ describe('gpro-hub CLI & MCP stdio server', () => {
     ]);
     const draft = JSON.parse(draftOut);
     expect(draft.status).toBe('dry_run');
+
+    const { stdout: planOut } = await execFileAsync('node', [
+      cliPath,
+      'scenario',
+      'quota-plan',
+      '--demo',
+      '--json',
+      '--vault',
+      vault,
+    ]);
+    const plan = JSON.parse(planOut);
+    expect(plan.remoteAgentsUrl).toBe('https://antigravity.google/');
+    expect(plan.recommendation.tier).toBe('heavy');
   });
 
   it('connects via MCP stdio transport, lists tools, and invokes demo tools', async () => {
@@ -74,7 +87,8 @@ describe('gpro-hub CLI & MCP stdio server', () => {
       expect(names).toContain('gpro_gmail_create_draft');
       expect(names).toContain('gpro_scenario_morning_brief');
       expect(names).toContain('gpro_flow_create_pack');
-      expect(names.length).toBeGreaterThanOrEqual(25);
+      expect(names.some((n) => n.includes('jules'))).toBe(false);
+      expect(names).toHaveLength(24);
 
       const radarRes = await client.callTool({ name: 'gpro_radar', arguments: {} });
       const radarText = (radarRes.content as Array<{ text: string }>)[0].text;

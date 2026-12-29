@@ -6,12 +6,12 @@ import {
   ExternalLink,
   Film,
   FolderOpen,
-  GitBranch,
+  Gauge,
   Play,
   SunMedium,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { ApiClient, JulesSource, ProRadarReport } from '../lib/api';
+import type { AntigravityQuotaPlan, ApiClient, ProRadarReport } from '../lib/api';
 import { openExternal, openLocalFolder } from '../lib/bridge';
 import { t, type Lang } from '../lib/i18n';
 
@@ -68,25 +68,8 @@ export function WorkflowsView({ api, radar, lang, onRefresh, onNotify }: Workflo
   const [flowBusy, setFlowBusy] = useState(false);
   const [savedPackPath, setSavedPackPath] = useState('');
 
-  const [julesSources, setJulesSources] = useState<JulesSource[]>([]);
-  const [julesSource, setJulesSource] = useState('');
-  const [julesPrompt, setJulesPrompt] = useState(
-    lang === 'zh'
-      ? '为设置页添加快捷键说明，并补充对应的单元测试。'
-      : 'Add keyboard shortcut guide to Settings and cover it with unit tests.'
-  );
-  const [addFollowup, setAddFollowup] = useState(true);
-  const [delegating, setDelegating] = useState(false);
-
-  useEffect(() => {
-    api
-      .getJulesSources()
-      .then((res) => {
-        setJulesSources(res.sources);
-        if (res.sources[0]) setJulesSource(res.sources[0].name);
-      })
-      .catch(() => {});
-  }, [api, radar.mode]);
+  const [quotaPlan, setQuotaPlan] = useState<AntigravityQuotaPlan | null>(null);
+  const [planning, setPlanning] = useState(false);
 
   useEffect(() => {
     if (!selectedDocId && radar.recentDocs[0]) setSelectedDocId(radar.recentDocs[0].id);
@@ -148,23 +131,16 @@ export function WorkflowsView({ api, radar, lang, onRefresh, onNotify }: Workflo
     }
   };
 
-  const handleDelegate = async () => {
-    if (!julesSource || !julesPrompt.trim()) return;
-    setDelegating(true);
+  const handleQuotaPlan = async () => {
+    setPlanning(true);
     try {
-      const res = await api.delegateToJules({
-        source: julesSource,
-        prompt: julesPrompt.trim(),
-        createFollowupTask: addFollowup,
-      });
-      onNotify(
-        lang === 'zh' ? `已派发给 Jules（任务 ${res.session.id}）` : `Assigned to Jules (${res.session.id})`
-      );
-      await onRefresh();
+      const plan = await api.antigravityPlan(lang);
+      setQuotaPlan(plan);
+      onNotify(lang === 'zh' ? plan.recommendation.headlineZh : plan.recommendation.headlineEn);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), 'error');
     } finally {
-      setDelegating(false);
+      setPlanning(false);
     }
   };
 
@@ -452,75 +428,58 @@ export function WorkflowsView({ api, radar, lang, onRefresh, onNotify }: Workflo
             <div className="flex items-start gap-3">
               <div
                 className="w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0"
-                style={{ backgroundColor: 'var(--svc-jules-tint)', color: 'var(--svc-jules-ink)' }}
+                style={{ backgroundColor: 'var(--svc-agy-tint)', color: 'var(--svc-agy-ink)' }}
               >
-                <GitBranch size={17} aria-hidden="true" />
+                <Gauge size={17} aria-hidden="true" />
               </div>
               <div>
                 <h2 className="text-[16px] font-semibold">
-                  {lang === 'zh' ? '派发代码任务并建待办' : 'Assign coding task with review reminder'}
+                  {lang === 'zh' ? '按实时额度选模型 → 启动云端编程' : 'Pick model by quota → launch Remote Agents'}
                 </h2>
                 <p className="text-[13px] mt-0.5" style={{ color: 'var(--ink-secondary)' }}>
                   {lang === 'zh'
-                    ? '让 Jules 在云端写代码提 PR，同时把验收提醒加进 Google 待办。'
-                    : 'Jules writes the PR in the cloud while a review task lands on your list.'}
+                    ? '先看本地 Antigravity 双池余量，生成省额选模建议，再一键打开云端代理。'
+                    : 'Read your live Gemini and Claude/GPT pools, get a smart routing tip, and open Antigravity Remote Agents.'}
                 </p>
               </div>
             </div>
 
-            <div>
-              <label htmlFor="wf-repo" className="block text-[12px] font-medium mb-1" style={{ color: 'var(--ink-secondary)' }}>
-                {lang === 'zh' ? '选择 GitHub 仓库' : 'GitHub repository'}
-              </label>
-              <select
-                id="wf-repo"
-                value={julesSource}
-                onChange={(e) => setJulesSource(e.target.value)}
-                className="field-input w-full h-9 px-3"
-              >
-                {julesSources.map((s) => (
-                  <option key={s.name} value={s.name}>
-                    {s.owner}/{s.repo} ({s.defaultBranch})
-                  </option>
-                ))}
-                {julesSources.length === 0 && (
-                  <option value="">{lang === 'zh' ? '请先在连接向导填写 Jules 密钥' : 'Add Jules key in Setup first'}</option>
-                )}
-              </select>
-            </div>
+            <StepStrip
+              steps={
+                lang === 'zh'
+                  ? ['读双池余量', '生成选模建议', '打开云端代理']
+                  : ['Read quota pools', 'Get model tip', 'Open Remote Agents']
+              }
+            />
 
-            <div>
-              <label htmlFor="wf-jules-prompt" className="block text-[12px] font-medium mb-1" style={{ color: 'var(--ink-secondary)' }}>
-                {lang === 'zh' ? '需求说明' : 'Task instructions'}
-              </label>
-              <textarea
-                id="wf-jules-prompt"
-                rows={3}
-                value={julesPrompt}
-                onChange={(e) => setJulesPrompt(e.target.value)}
-                className="field-input w-full p-3 resize-none"
-              />
-            </div>
+            {quotaPlan && (
+              <div className="surface-inset p-4 space-y-1 text-[13px]">
+                <div className="font-semibold" style={{ color: 'var(--svc-agy-ink)' }}>
+                  {quotaPlan.recommendation.suggestedModel}
+                </div>
+                <p style={{ color: 'var(--ink-secondary)' }}>{quotaPlan.summary}</p>
+              </div>
+            )}
 
-            <label className="inline-flex items-center gap-2 text-[13px] cursor-pointer" style={{ color: 'var(--ink-secondary)' }}>
-              <input
-                type="checkbox"
-                checked={addFollowup}
-                onChange={(e) => setAddFollowup(e.target.checked)}
-              />
-              {lang === 'zh' ? '同时在待办里添加一条验收提醒' : 'Create a follow-up review task automatically'}
-            </label>
-
-            <div className="mt-auto">
+            <div className="flex flex-wrap items-center gap-2.5 mt-auto">
               <button
                 type="button"
-                disabled={delegating || !julesSource || !julesPrompt.trim()}
-                onClick={() => void handleDelegate()}
+                disabled={planning}
+                onClick={() => void handleQuotaPlan()}
                 className="btn-primary"
               >
-                {delegating
-                  ? lang === 'zh' ? '正在派发...' : 'Assigning...'
-                  : t(lang, 'dispatchBtn')}
+                <Play size={14} aria-hidden="true" />
+                {planning
+                  ? lang === 'zh' ? '正在分析...' : 'Checking...'
+                  : lang === 'zh' ? '生成选模建议' : 'Generate quota plan'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void openExternal(quotaPlan?.remoteAgentsUrl ?? 'https://antigravity.google/')}
+                className="btn-secondary"
+              >
+                <ExternalLink size={13} aria-hidden="true" />
+                {lang === 'zh' ? '打开云端代理' : 'Open Remote Agents'}
               </button>
             </div>
           </section>

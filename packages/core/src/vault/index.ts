@@ -3,7 +3,6 @@ import os from 'node:os';
 import path from 'node:path';
 import type {
   FlowState,
-  JulesCredentials,
   NormalizedClientSecret,
   RawClientSecretPayload,
   StoredTokens,
@@ -15,7 +14,6 @@ export const VAULT_FILES = {
   config: 'config.json',
   clientSecret: 'client_secret.json',
   tokens: 'tokens.json',
-  jules: 'jules.json',
   flowState: 'flow_state.json',
 } as const;
 
@@ -196,29 +194,6 @@ export function saveTokens(vaultDir: string, tokens: Partial<StoredTokens>): Sto
 
 export function clearTokens(vaultDir: string): boolean {
   return removeVaultFile(vaultDir, VAULT_FILES.tokens);
-}
-
-export function readJulesCredentials(vaultDir: string): JulesCredentials | null {
-  const creds = readSecureJson<JulesCredentials>(vaultDir, VAULT_FILES.jules);
-  if (!creds?.apiKey) return null;
-  return creds;
-}
-
-export function saveJulesKey(vaultDir: string, apiKey: string): JulesCredentials {
-  const trimmed = apiKey.trim();
-  if (!trimmed) {
-    throw new Error('Jules API key cannot be empty.');
-  }
-  const creds: JulesCredentials = {
-    apiKey: trimmed,
-    updatedAt: new Date().toISOString(),
-  };
-  writeSecureJson(vaultDir, VAULT_FILES.jules, creds);
-  return creds;
-}
-
-export function clearJulesCredentials(vaultDir: string): boolean {
-  return removeVaultFile(vaultDir, VAULT_FILES.jules);
 }
 
 export function readFlowState(vaultDir: string): FlowState {

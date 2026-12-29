@@ -26,7 +26,7 @@ One native macOS desktop app, web UI, structured CLI, and stdio MCP server unify
 | Running CLI commands manually to check Antigravity 5h / weekly quotas | Live **Antigravity CLI (`/usage`)** countdown gauges next to daily operations |
 | Forgetting Google Flow daily 50 credits & losing prompts in chat history | **Flow Check-in + Hotfolder** (`prompts/`, `references/`, `outputs/`) + one-click Chrome launch |
 | Copy-pasting Gemini Deep Research exports into NotebookLM | **Docs → Gemini Notebook** bridge ready for NotebookLM Audio Overview |
-| Switching tabs to monitor Jules async coding sessions & PRs | Live **Jules v1alpha** session cards & task delegation with optional Google Tasks follow-up |
+| Switching tabs to check Antigravity quotas or open Remote Agents | Live **Antigravity** dual-pool gauges, smart model suggestions & one-click Remote Agents link |
 | Fragile cookie scrapers & risky auto-sending email scripts | **100% ToS-safe official APIs**, draft-only Gmail safety rail, `--dry-run` on CLI writes |
 | Installing `gcloud`, `python`, `gws`, and `@google/jules` just to start | **Pure TypeScript core** + instant **Demo Mode** in 5 seconds |
 
@@ -53,9 +53,8 @@ flowchart LR
     subgraph Official["Official APIs & Safe Bridges"]
         Google["Gmail (Draft-Only) · Calendar · Drive · Docs · Tasks · Contacts"]
         Notebook["Gemini Notebook API (v1alpha)"]
-        Jules["Jules Coding API (v1alpha)"]
         Agy["Local agy CLI (/usage, read-only)"]
-        Chrome["Chrome Deep Links (Flow · NotebookLM · Deep Research)"]
+        Chrome["Chrome Deep Links (Flow · NotebookLM · Deep Research · Antigravity)"]
     end
 
     Desktop --> Server
@@ -67,7 +66,6 @@ flowchart LR
     Core --> Hotfolder
     Core --> Google
     Core --> Notebook
-    Core --> Jules
     Core --> Agy
     Desktop -.-> Chrome
 ```
@@ -143,9 +141,9 @@ Drop [`skills/gpro-hub/SKILL.md`](./skills/gpro-hub/SKILL.md) into Orca, Claude 
 
 ## Monorepo Layout
 
-- `packages/core` — `@gpro-hub/core`: Vault, OAuth PKCE loopback, official Google API clients, Jules, Gemini Notebook, `agy /usage` probe, Flow hotfolder, Demo Mode provider, Pro Radar & scenario orchestrators.
+- `packages/core` — `@gpro-hub/core`: Vault, OAuth PKCE loopback, official Google API clients, Gemini Notebook (`v1`), `agy /usage` probe + model tier advisor, Flow hotfolder, Demo Mode provider, 9-pillar Pro Radar & scenario orchestrators.
 - `packages/server` — `@gpro-hub/server`: Hono HTTP API bound strictly to `127.0.0.1` with static UI serving and Tauri sidecar ready handshake.
-- `packages/cli` — `@gpro-hub/cli`: `gpro-hub` CLI (`--demo`, `--json`, `--dry-run`) and official `@modelcontextprotocol/sdk` stdio MCP server.
+- `packages/cli` — `@gpro-hub/cli`: `gpro-hub` CLI (`--demo`, `--json`, `--dry-run`) and official `@modelcontextprotocol/sdk` stdio MCP server (24 tools).
 - `apps/web` — `@gpro-hub/web`: React 19 + Tailwind v4 dark/light bilingual Bento dashboard.
 - `apps/desktop` — `@gpro-hub/desktop`: Native Tauri 2 (Rust) macOS `.app` bundling the standalone server sidecar via `esbuild`.
 - `skills/gpro-hub/SKILL.md` — Universal Agent Skill guide.

@@ -22,13 +22,13 @@ describe('Demo Mode provider & composite scenarios', () => {
 
     const radar = await hub.getProRadar();
     expect(radar.mode).toBe('demo');
-    expect(radar.services.length).toBeGreaterThanOrEqual(9);
+    expect(radar.services).toHaveLength(9);
+    expect(radar.services.map((s) => s.id)).not.toContain('jules');
     expect(radar.antigravity.available).toBe(true);
     expect(radar.driveQuota?.limitBytes).toBe(5 * 1024 ** 4);
     expect(radar.priorityEmails.length).toBeGreaterThan(0);
     expect(radar.todayEvents.length).toBeGreaterThan(0);
     expect(radar.openTasks.length).toBeGreaterThan(0);
-    expect(radar.julesSessions.length).toBeGreaterThan(0);
     expect(radar.notebooks.length).toBeGreaterThan(0);
   });
 
@@ -52,15 +52,12 @@ describe('Demo Mode provider & composite scenarios', () => {
     expect(sources.some((s) => s.title === res.documentTitle)).toBe(true);
   });
 
-  it('delegates a coding task to Jules with follow-up Google Task', async () => {
+  it('builds an Antigravity quota plan with Remote Agents URL', async () => {
     const hub = createHubClient({ mode: 'demo', vaultDir: makeTmp() });
-    const res = await hub.delegateCodingTaskToJules({
-      source: 'sources/github/acme/gpro-hub',
-      prompt: 'Add Cmd+K quick switcher',
-      createFollowupTask: true,
-    });
-    expect(res.session.state).toBe('QUEUED');
-    expect(res.followupTask?.title).toContain('Review Jules session');
+    const plan = await hub.buildAntigravityQuotaPlan({ language: 'zh' });
+    expect(plan.remoteAgentsUrl).toBe('https://antigravity.google/');
+    expect(plan.recommendation.tier).toBe('heavy');
+    expect(plan.summary).toContain('Gemini');
   });
 
   it('enforces draft-only Gmail guardrail (no send method exists)', async () => {

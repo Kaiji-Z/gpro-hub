@@ -7,10 +7,10 @@ import { ApiClient, type ProRadarReport, type SetupStatus } from './lib/api';
 import { isTauriDesktop, resolveApiBaseUrl } from './lib/bridge';
 import { t, type Lang, type PageId } from './lib/i18n';
 import { AgentsView } from './views/AgentsView';
+import { AntigravityView } from './views/AntigravityView';
 import { DriveDocsView } from './views/DriveDocsView';
 import { FlowStudioView } from './views/FlowStudioView';
 import { HomeView } from './views/HomeView';
-import { JulesQuotasView } from './views/JulesQuotasView';
 import { MailCalendarView } from './views/MailCalendarView';
 import { NotebookView } from './views/NotebookView';
 import { SetupWizardView } from './views/SetupWizardView';
@@ -248,15 +248,11 @@ export function App() {
               />
             )}
 
-            {radar && page === 'jules' && (
-              <JulesQuotasView
-                api={api}
+            {radar && page === 'antigravity' && (
+              <AntigravityView
                 antigravity={radar.antigravity}
-                sessions={radar.julesSessions}
-                mode={radar.mode}
                 lang={lang}
-                onRefresh={refresh}
-                onNotify={notify}
+                remoteUrl={setup?.links.antigravityRemote ?? 'https://antigravity.google/'}
               />
             )}
 

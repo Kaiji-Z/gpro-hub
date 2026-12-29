@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { parseAntigravityUsage, probeAntigravityUsage } from '../src/services/antigravity.js';
+import {
+  parseAntigravityUsage,
+  probeAntigravityUsage,
+  recommendAntigravityTier,
+} from '../src/services/antigravity.js';
 
 const REAL_SAMPLE = JSON.stringify({
   conversation_id: '',
@@ -91,5 +95,23 @@ describe('Antigravity CLI /usage parser', () => {
     expect(result.source).toBe('unavailable');
     expect(result.reason).toBe('not_installed');
     expect(result.buckets).toEqual([]);
+    expect(recommendAntigravityTier(result).tier).toBe('unavailable');
+  });
+
+  it('recommends model tiers accurately across quota states', () => {
+    const mkUsage = (g5: number, gw: number, p3: number) => ({
+      available: true,
+      source: 'demo' as const,
+      probedAt: new Date().toISOString(),
+      buckets: [
+        { id: 'gemini-5h', groupName: 'Gemini', name: '5h', window: '5h' as const, remainingFraction: g5 / 100, remainingPercent: g5, resetTime: null },
+        { id: 'gemini-weekly', groupName: 'Gemini', name: 'Weekly', window: 'weekly' as const, remainingFraction: gw / 100, remainingPercent: gw, resetTime: null },
+        { id: '3p-5h', groupName: '3P', name: '5h', window: '5h' as const, remainingFraction: p3 / 100, remainingPercent: p3, resetTime: null },
+      ],
+    });
+
+    expect(recommendAntigravityTier(mkUsage(80, 70, 90)).tier).toBe('heavy');
+    expect(recommendAntigravityTier(mkUsage(40, 60, 90)).tier).toBe('conserve');
+    expect(recommendAntigravityTier(mkUsage(15, 60, 85)).tier).toBe('use_3p');
   });
 });

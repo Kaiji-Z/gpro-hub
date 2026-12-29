@@ -2,7 +2,7 @@ import {
   BookOpen,
   Bot,
   Film,
-  GitBranch,
+  Gauge,
   HardDrive,
   Home,
   Mail,
@@ -41,7 +41,7 @@ const GROUPS: NavGroup[] = [
       { id: 'drive', icon: HardDrive, labelKey: 'navDrive', accentVar: '--svc-drive-ink' },
       { id: 'notebook', icon: BookOpen, labelKey: 'navNotebook', accentVar: '--svc-notebook-ink' },
       { id: 'flow', icon: Film, labelKey: 'navFlow', accentVar: '--svc-flow-ink' },
-      { id: 'jules', icon: GitBranch, labelKey: 'navJules', accentVar: '--svc-jules-ink' },
+      { id: 'antigravity', icon: Gauge, labelKey: 'navAntigravity', accentVar: '--svc-agy-ink' },
     ],
   },
   {

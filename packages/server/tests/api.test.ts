@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createHubClient } from '@gpro-hub/core';
+import { createHubClient, saveTokens } from '@gpro-hub/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createServerApp } from '../src/app.js';
 
@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 describe('@gpro-hub/server HTTP API', () => {
-  it('serves all core demo routes cleanly', async () => {
+  it('serves all active 9-pillar demo routes cleanly', async () => {
     const hub = createHubClient({ mode: 'demo', vaultDir: makeTmp() });
     const app = createServerApp({ hub });
 
@@ -27,7 +27,8 @@ describe('@gpro-hub/server HTTP API', () => {
 
     const radar = await app.request('/api/radar');
     expect(radar.status).toBe(200);
-    expect((await radar.json()).services.length).toBeGreaterThanOrEqual(9);
+    const radarBody = await radar.json();
+    expect(radarBody.services).toHaveLength(9);
 
     const brief = await app.request('/api/scenarios/morning-brief?lang=zh');
     expect(brief.status).toBe(200);
@@ -61,9 +62,13 @@ describe('@gpro-hub/server HTTP API', () => {
     expect(notebooks.status).toBe(200);
     expect((await notebooks.json()).notebooks.length).toBeGreaterThan(0);
 
-    const jules = await app.request('/api/jules/sessions');
-    expect(jules.status).toBe(200);
-    expect((await jules.json()).sessions.length).toBeGreaterThan(0);
+    const plan = await app.request('/api/scenarios/antigravity-plan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ language: 'zh' }),
+    });
+    expect(plan.status).toBe(200);
+    expect((await plan.json()).remoteAgentsUrl).toBe('https://antigravity.google/');
 
     const flow = await app.request('/api/flow/checkin', {
       method: 'POST',
@@ -80,10 +85,15 @@ describe('@gpro-hub/server HTTP API', () => {
     });
     expect(ingest.status).toBe(200);
     expect((await ingest.json()).chromeNotebookUrl).toContain('notebooklm.google.com');
+
+    // Retired Jules routes should return 404
+    const retired = await app.request('/api/jules/sessions');
+    expect(retired.status).toBe(404);
   });
 
-  it('never leaks raw secrets through /api/setup/status', async () => {
-    const hub = createHubClient({ mode: 'demo', vaultDir: makeTmp() });
+  it('never leaks raw secrets through /api/setup/status and omits --demo when OAuth is connected', async () => {
+    const vault = makeTmp();
+    const hub = createHubClient({ mode: 'demo', vaultDir: vault });
     const app = createServerApp({ hub });
 
     const rawSecret = 'GOCSPX-TOP-SECRET-TOKEN-999999';
@@ -103,23 +113,22 @@ describe('@gpro-hub/server HTTP API', () => {
     expect(importRes.status).toBe(200);
     expect(await importRes.text()).not.toContain(rawSecret);
 
-    const rawJulesKey = 'JULES-SECRET-KEY-ABCDEF123456';
-    const julesRes = await app.request('/api/setup/jules-key', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ apiKey: rawJulesKey }),
+    const rawRefresh = '1//VERY-SECRET-REFRESH-TOKEN';
+    saveTokens(vault, {
+      access_token: 'ya29.secret',
+      refresh_token: rawRefresh,
+      email: 'live@example.com',
     });
-    expect(julesRes.status).toBe(200);
-    expect(await julesRes.text()).not.toContain(rawJulesKey);
 
     const statusRes = await app.request('/api/setup/status');
     const statusText = await statusRes.text();
     expect(statusRes.status).toBe(200);
     expect(statusText).not.toContain(rawSecret);
-    expect(statusText).not.toContain(rawJulesKey);
+    expect(statusText).not.toContain(rawRefresh);
 
     const statusJson = JSON.parse(statusText);
     expect(statusJson.proxy).toBeDefined();
+    expect(statusJson.links.antigravityRemote).toBe('https://antigravity.google/');
     expect(statusJson.integrations.mcpJson).not.toContain('--demo');
     expect(statusJson.integrations.cliQuickstart).not.toContain('--demo');
   });
