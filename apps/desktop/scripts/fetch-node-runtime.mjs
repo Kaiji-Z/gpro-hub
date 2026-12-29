@@ -6,9 +6,10 @@
  * which makes the installers work on machines without Node.js installed.
  *
  * Usage:
- *   node scripts/fetch-node-runtime.mjs [--os darwin|win32|linux] [--arch arm64|x64] [--major 22]
+ *   node scripts/fetch-node-runtime.mjs [--os darwin|win32|linux] [--arch arm64|x64] [--major 22] [--dry-run]
  *
- * Defaults to the current platform/arch and the Node major line used by CI.
+ * Defaults to the current platform/arch and the Node major line used by CI. `--dry-run` only
+ * resolves and prints the matching dist file (no download).
  * Checksums are verified against nodejs.org's SHASUMS256.txt before anything is extracted.
  */
 import crypto from 'node:crypto';
@@ -22,13 +23,14 @@ const desktopDir = path.resolve(__dirname, '..');
 const outDir = path.join(desktopDir, 'src-tauri', 'resources', 'node-runtime');
 
 function parseArgs(argv) {
-  const opts = { os: process.platform, arch: process.arch, major: '22' };
+  const opts = { os: process.platform, arch: process.arch, major: '22', dryRun: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     const next = argv[i + 1];
     if (arg === '--os') (opts.os = next), i++;
     else if (arg === '--arch') (opts.arch = next), i++;
     else if (arg === '--major') (opts.major = next), i++;
+    else if (arg === '--dry-run') opts.dryRun = true;
     else throw new Error(`Unknown argument: ${arg}`);
   }
   return opts;
@@ -55,9 +57,11 @@ async function fetchText(url) {
 async function resolveRelease({ os, arch, major }) {
   const base = `https://nodejs.org/dist/latest-v${major}.x/`;
   const sums = await fetchText(`${base}SHASUMS256.txt`);
+  // Node dist names: darwin-arm64, darwin-x64, linux-x64, linux-arm64, win-x64, win-arm64.
+  const distOs = os === 'win32' ? 'win' : os;
   const ext = os === 'win32' ? 'zip' : 'tar.gz';
   const prefix = `node-v${major}.`;
-  const suffix = `-${os}-${arch}.${ext}`;
+  const suffix = `-${distOs}-${arch}.${ext}`;
   const line = sums
     .split(/\r?\n/)
     .map((l) => l.trim().split(/\s+/))
@@ -122,6 +126,10 @@ async function main() {
   const binaryPath = path.join(outDir, targetName);
 
   const release = await resolveRelease(target);
+  if (target.dryRun) {
+    console.log(`${release.fileName}  sha256=${release.sha256}\n${release.url}`);
+    return;
+  }
   const stamp = `${release.version} ${target.os}-${target.arch} ${release.sha256}`;
   if (fs.existsSync(binaryPath) && fs.existsSync(stampPath) && fs.readFileSync(stampPath, 'utf8').trim() === stamp) {
     console.log(`Node runtime ${release.version} (${target.os}-${target.arch}) already present at ${binaryPath}`);
