@@ -1,27 +1,36 @@
 import { ArrowRight } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { EmailDrawer } from './components/EmailDrawer';
 import { HeaderBar } from './components/HeaderBar';
-import { Sidebar, type NavTab } from './components/Sidebar';
+import { Sidebar } from './components/Sidebar';
 import { Toast, type ToastMessage } from './components/Toast';
-import { ApiClient, type GmailDetail, type ProRadarReport, type SetupStatus } from './lib/api';
+import { ApiClient, type ProRadarReport, type SetupStatus } from './lib/api';
 import { isTauriDesktop, resolveApiBaseUrl } from './lib/bridge';
-import { t, type Lang } from './lib/i18n';
-import { OverviewView } from './views/OverviewView';
-import { ScenariosView } from './views/ScenariosView';
-import { SetupView } from './views/SetupView';
-import { WorkspaceView } from './views/WorkspaceView';
+import { t, type Lang, type PageId } from './lib/i18n';
+import { AgentsView } from './views/AgentsView';
+import { DriveDocsView } from './views/DriveDocsView';
+import { FlowStudioView } from './views/FlowStudioView';
+import { HomeView } from './views/HomeView';
+import { JulesQuotasView } from './views/JulesQuotasView';
+import { MailCalendarView } from './views/MailCalendarView';
+import { NotebookView } from './views/NotebookView';
+import { SetupWizardView } from './views/SetupWizardView';
+import { WorkflowsView } from './views/WorkflowsView';
 
 export function App() {
   const [apiBase, setApiBase] = useState<string | null>(null);
-  const [tab, setTab] = useState<NavTab>('overview');
-  const [lang, setLang] = useState<Lang>(() => (localStorage.getItem('gpro-hub-lang') === 'zh' ? 'zh' : 'en'));
-  const [theme, setTheme] = useState<'dark' | 'light'>(() =>
-    localStorage.getItem('gpro-hub-theme') === 'light' ? 'light' : 'dark'
+  const [page, setPage] = useState<PageId>('home');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Default to Simplified Chinese + sunlit macOS Light Theme
+  const [lang, setLang] = useState<Lang>(() =>
+    localStorage.getItem('gpro-hub-lang') === 'en' ? 'en' : 'zh'
   );
+  const [theme, setTheme] = useState<'light' | 'dark'>(() =>
+    localStorage.getItem('gpro-hub-theme') === 'dark' ? 'dark' : 'light'
+  );
+
   const [radar, setRadar] = useState<ProRadarReport | null>(null);
   const [setup, setSetup] = useState<SetupStatus | null>(null);
-  const [selectedEmail, setSelectedEmail] = useState<GmailDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -34,6 +43,7 @@ export function App() {
   }, [theme]);
 
   useEffect(() => {
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
     localStorage.setItem('gpro-hub-lang', lang);
   }, [lang]);
 
@@ -77,9 +87,11 @@ export function App() {
   const handleToggleMode = async () => {
     if (!radar || !setup) return;
     if (radar.mode === 'demo' && !setup.canUseLive) {
-      setTab('setup');
+      setPage('setup');
       notify(
-        lang === 'zh' ? '请先在向导中导入凭据以启用实时模式' : 'Configure OAuth or Jules key in Setup to enable Live Mode',
+        lang === 'zh'
+          ? '请先完成 3 分钟连接向导，再切换到真实账号'
+          : 'Complete the 3-minute setup to connect your real account',
         'info'
       );
       return;
@@ -87,94 +99,71 @@ export function App() {
     const nextMode = radar.mode === 'demo' ? 'live' : 'demo';
     await api.setMode(nextMode);
     await refresh();
-    notify(`Switched to ${nextMode.toUpperCase()} mode`);
-  };
-
-  const handleOpenEmail = async (id: string) => {
-    try {
-      const detail = await api.getGmailMessage(id);
-      setSelectedEmail(detail);
-    } catch (err) {
-      notify(err instanceof Error ? err.message : String(err), 'error');
-    }
+    notify(
+      nextMode === 'live'
+        ? lang === 'zh' ? '已切换到真实账号' : 'Switched to connected account'
+        : lang === 'zh' ? '已切换到体验模式' : 'Switched to demo data'
+    );
   };
 
   return (
-    <div className="h-full flex flex-col overflow-hidden" style={{ backgroundColor: 'var(--bg-canvas)' }}>
+    <div
+      className="h-full flex flex-col overflow-hidden"
+      style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--ink-primary)' }}
+    >
       <HeaderBar
         mode={radar?.mode ?? 'demo'}
         canUseLive={setup?.canUseLive ?? false}
         isDesktop={isDesktop}
+        activePage={page}
         lang={lang}
         theme={theme}
         loading={loading}
-        onToggleMode={handleToggleMode}
-        onToggleLang={() => setLang((l) => (l === 'en' ? 'zh' : 'en'))}
-        onToggleTheme={() => setTheme((th) => (th === 'dark' ? 'light' : 'dark'))}
+        onOpenMenu={() => setMobileMenuOpen(true)}
+        onToggleMode={() => void handleToggleMode()}
+        onToggleLang={() => setLang((l) => (l === 'zh' ? 'en' : 'zh'))}
+        onToggleTheme={() => setTheme((th) => (th === 'light' ? 'dark' : 'light'))}
         onRefresh={() => void refresh()}
       />
 
-      <div className="flex-1 flex min-h-0">
-        <Sidebar active={tab} lang={lang} onSelect={setTab} />
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        <Sidebar
+          active={page}
+          lang={lang}
+          mobileOpen={mobileMenuOpen}
+          onSelect={setPage}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+        />
 
-        <main className="flex-1 overflow-y-auto px-5 py-5 md:px-7 md:py-6">
-          {/* Mobile Tab Bar */}
-          <div className="flex md:hidden gap-1.5 mb-4 overflow-x-auto pb-1">
-            {(['overview', 'scenarios', 'workspace', 'setup'] as NavTab[]).map((id) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTab(id)}
-                className="px-3 py-1.5 rounded-lg text-[12px] font-medium shrink-0 cursor-pointer"
-                style={{
-                  backgroundColor: tab === id ? 'var(--bg-card)' : 'transparent',
-                  border: '1px solid var(--border-subtle)',
-                  color: tab === id ? 'var(--text-primary)' : 'var(--text-secondary)',
-                }}
-              >
-                {t(
-                  lang,
-                  id === 'overview'
-                    ? 'navOverview'
-                    : id === 'scenarios'
-                      ? 'navScenarios'
-                      : id === 'workspace'
-                        ? 'navWorkspace'
-                        : 'navSetup'
-                )}
-              </button>
-            ))}
-          </div>
-
-          <div className="max-w-[1260px] mx-auto space-y-5">
-            {radar?.mode === 'demo' && tab !== 'setup' && (
+        <main className="flex-1 overflow-y-auto overflow-x-hidden px-5 py-6 sm:px-7 sm:py-7 lg:px-8 lg:py-8">
+          <div className="max-w-[1160px] mx-auto space-y-6">
+            {radar?.mode === 'demo' && page !== 'setup' && (
               <div
-                className="px-3.5 py-2.5 rounded-xl flex flex-wrap items-center justify-between gap-2 text-[12px]"
+                className="px-4 py-2.5 rounded-[12px] flex flex-wrap items-center justify-between gap-2 text-[13px]"
                 style={{
-                  backgroundColor: 'var(--bg-card)',
-                  border: '1px solid var(--border-subtle)',
+                  backgroundColor: 'var(--bg-surface)',
+                  border: '1px solid var(--border-hairline)',
                 }}
               >
-                <span style={{ color: 'var(--text-secondary)' }}>{t(lang, 'demoBanner')}</span>
+                <span style={{ color: 'var(--ink-secondary)' }}>{t(lang, 'demoNotice')}</span>
                 <button
                   type="button"
-                  onClick={() => setTab('setup')}
-                  className="inline-flex items-center gap-1 font-medium cursor-pointer"
-                  style={{ color: 'var(--accent-primary)' }}
+                  onClick={() => setPage('setup')}
+                  className="inline-flex items-center gap-1 font-medium cursor-pointer shrink-0"
+                  style={{ color: 'var(--svc-mail-ink)' }}
                 >
-                  {t(lang, 'demoBannerCta')}
-                  <ArrowRight size={12} />
+                  {t(lang, 'demoAction')}
+                  <ArrowRight size={13} aria-hidden="true" />
                 </button>
               </div>
             )}
 
             {error && (
               <div
-                className="p-4 rounded-xl text-[13px]"
+                className="p-4 rounded-[12px] text-[13.5px]"
                 style={{
-                  backgroundColor: 'var(--accent-rose-soft)',
-                  color: 'var(--accent-rose)',
-                  border: '1px solid var(--accent-rose)',
+                  backgroundColor: 'var(--danger-tint)',
+                  color: 'var(--danger-ink)',
                 }}
               >
                 {error}
@@ -182,39 +171,35 @@ export function App() {
             )}
 
             {!radar && loading && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
-                {[1, 2, 3, 4].map((n) => (
-                  <div key={n} className="bento-card h-36 animate-pulse" />
-                ))}
+              <div className="space-y-4" aria-label="Loading">
+                <div className="h-8 w-56 surface-inset animate-pulse" />
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+                  {[1, 2, 3, 4].map((n) => (
+                    <div key={n} className="surface-panel h-36 animate-pulse" />
+                  ))}
+                </div>
               </div>
             )}
 
-            {radar && tab === 'overview' && (
-              <OverviewView
+            {radar && page === 'home' && (
+              <HomeView
                 radar={radar}
                 lang={lang}
-                onOpenEmail={handleOpenEmail}
-                onToggleTask={async (id, completed, listId) => {
-                  await api.toggleTask(id, completed, listId);
+                onNavigate={setPage}
+                onToggleTask={async (id, completed, taskListId) => {
+                  await api.toggleTask(id, completed, taskListId);
                   await refresh();
                 }}
                 onCreateTask={async (title) => {
                   await api.createTask({ title });
                   await refresh();
-                  notify(lang === 'zh' ? '任务已添加' : 'Task added');
+                  notify(lang === 'zh' ? '已添加到待办' : 'Task added');
                 }}
-                onCheckinFlow={async () => {
-                  await api.checkinFlow('Daily check-in from Pro Radar');
-                  await refresh();
-                  notify(lang === 'zh' ? '已记录今日 50 积分打卡' : 'Flow 50-credit check-in recorded');
-                }}
-                onNotify={notify}
-                onGoSetup={() => setTab('setup')}
               />
             )}
 
-            {radar && tab === 'scenarios' && (
-              <ScenariosView
+            {radar && page === 'workflows' && (
+              <WorkflowsView
                 api={api}
                 radar={radar}
                 lang={lang}
@@ -223,18 +208,60 @@ export function App() {
               />
             )}
 
-            {radar && tab === 'workspace' && (
-              <WorkspaceView
+            {radar && page === 'mail' && (
+              <MailCalendarView
                 api={api}
                 mode={radar.mode}
                 lang={lang}
-                onOpenEmail={handleOpenEmail}
+                onRefresh={refresh}
                 onNotify={notify}
               />
             )}
 
-            {tab === 'setup' && (
-              <SetupView
+            {radar && page === 'drive' && (
+              <DriveDocsView
+                api={api}
+                mode={radar.mode}
+                lang={lang}
+                onNavigate={setPage}
+                onNotify={notify}
+              />
+            )}
+
+            {radar && page === 'notebook' && (
+              <NotebookView
+                api={api}
+                mode={radar.mode}
+                lang={lang}
+                onRefresh={refresh}
+                onNotify={notify}
+              />
+            )}
+
+            {radar && page === 'flow' && (
+              <FlowStudioView
+                api={api}
+                flow={radar.flow}
+                lang={lang}
+                onRefresh={refresh}
+                onNotify={notify}
+              />
+            )}
+
+            {radar && page === 'jules' && (
+              <JulesQuotasView
+                api={api}
+                antigravity={radar.antigravity}
+                sessions={radar.julesSessions}
+                mode={radar.mode}
+                lang={lang}
+                onRefresh={refresh}
+                onNotify={notify}
+              />
+            )}
+
+            {page === 'setup' && (
+              <SetupWizardView
                 api={api}
                 setup={setup}
                 lang={lang}
@@ -242,22 +269,17 @@ export function App() {
                 onNotify={notify}
               />
             )}
+
+            {page === 'agents' && (
+              <AgentsView setup={setup} lang={lang} onNotify={notify} />
+            )}
           </div>
         </main>
       </div>
-
-      <EmailDrawer
-        message={selectedEmail}
-        lang={lang}
-        onClose={() => setSelectedEmail(null)}
-        onSaveDraft={async (payload) => {
-          const res = await api.createGmailDraft(payload);
-          notify(res.safetyNote);
-        }}
-      />
 
       <Toast toast={toast} />
     </div>
   );
 }
+
 export default App;
