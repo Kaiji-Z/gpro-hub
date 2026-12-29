@@ -15,6 +15,15 @@ const sidecar = process.argv.includes('--sidecar');
 const staticDir = getArg('--static-dir');
 const vaultDir = getArg('--vault');
 
+if (sidecar && !process.stdin.isTTY) {
+  // The desktop shell keeps our stdin pipe open for its whole lifetime; EOF therefore means the
+  // shell exited or was killed (SIGTERM/SIGKILL skip its normal shutdown hook). Quit instead of
+  // lingering as an orphan holding the vault and an ephemeral port.
+  process.stdin.on('end', () => process.exit(0));
+  process.stdin.on('error', () => process.exit(0));
+  process.stdin.resume();
+}
+
 startHttpServer({
   port: Number.isFinite(port) ? port : 4776,
   demo,

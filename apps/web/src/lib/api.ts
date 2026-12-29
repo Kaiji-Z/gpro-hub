@@ -245,7 +245,7 @@ export interface SetupStatus {
   proxy?: {
     active: boolean;
     url: string | null;
-    source: 'config' | 'env' | 'macos-system' | 'none';
+    source: 'config' | 'env' | 'macos-system' | 'windows-system' | 'none';
     noProxy: string;
   };
   flow: {

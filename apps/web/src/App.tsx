@@ -4,7 +4,7 @@ import { HeaderBar } from './components/HeaderBar';
 import { Sidebar } from './components/Sidebar';
 import { Toast, type ToastMessage } from './components/Toast';
 import { ApiClient, type ProRadarReport, type SetupStatus, type UsWebBenefit } from './lib/api';
-import { isTauriDesktop, resolveApiBaseUrl } from './lib/bridge';
+import { hasOverlayTitlebar, resolveApiBaseUrl } from './lib/bridge';
 import { t, type Lang, type PageId } from './lib/i18n';
 import { AgentsView } from './views/AgentsView';
 import { AgentSurfaceView } from './views/AgentSurfaceView';
@@ -38,7 +38,7 @@ export function App() {
   const [error, setError] = useState('');
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastCounter = useRef(0);
-  const isDesktop = isTauriDesktop();
+  const overlayTitlebar = hasOverlayTitlebar();
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -123,7 +123,7 @@ export function App() {
       <HeaderBar
         mode={radar?.mode ?? 'demo'}
         canUseLive={setup?.canUseLive ?? false}
-        isDesktop={isDesktop}
+        isDesktop={overlayTitlebar}
         activePage={page}
         lang={lang}
         theme={theme}

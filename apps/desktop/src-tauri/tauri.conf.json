@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "gpro-hub",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "identifier": "dev.gprohub.desktop",
   "build": {
     "frontendDist": "../../web/dist",
@@ -27,7 +27,10 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app"],
+    "targets": ["app", "dmg", "nsis", "appimage", "deb"],
+    "category": "Productivity",
+    "shortDescription": "Local-first Google AI Pro workbench and MCP server",
+    "longDescription": "gpro-hub bundles a local web UI, structured CLI, and stdio MCP server for Google AI Pro perks. It ships its own Node.js runtime and the sidecar server, binds strictly to 127.0.0.1, and never routes tokens through a vendor server.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -38,6 +41,11 @@
     "resources": ["resources/gpro-hub-server.cjs"],
     "macOS": {
       "minimumSystemVersion": "11.0"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
     }
   }
 }

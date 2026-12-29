@@ -4,6 +4,7 @@ import { t, type Lang, type PageId } from '../lib/i18n';
 interface HeaderBarProps {
   mode: 'demo' | 'live';
   canUseLive: boolean;
+  /** True only on macOS, where the overlay titlebar needs a traffic-light gutter and drag region. */
   isDesktop: boolean;
   activePage: PageId;
   lang: Lang;

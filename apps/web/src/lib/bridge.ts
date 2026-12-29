@@ -10,6 +10,16 @@ export function isTauriDesktop(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+/**
+ * Only macOS uses the overlay titlebar (`titleBarStyle: "Overlay"`), so only there does the
+ * header need the traffic-light gutter and a drag region. Windows and Linux keep the native
+ * titlebar and must not reserve that space.
+ */
+export function hasOverlayTitlebar(): boolean {
+  if (!isTauriDesktop() || typeof navigator === 'undefined') return false;
+  return /Mac|iPhone|iPad/i.test(navigator.platform ?? '') || /Macintosh/i.test(navigator.userAgent);
+}
+
 export async function resolveApiBaseUrl(): Promise<string> {
   if (isTauriDesktop()) {
     const url = await invoke<string>('get_api_base_url');
@@ -44,5 +54,5 @@ export async function getAppMeta(): Promise<{ name: string; version: string; run
     const meta = await invoke<{ name: string; version: string }>('get_app_meta');
     return { ...meta, runtime: 'desktop' };
   }
-  return { name: 'gpro-hub', version: '0.1.0', runtime: 'web' };
+  return { name: 'gpro-hub', version: '0.1.5', runtime: 'web' };
 }

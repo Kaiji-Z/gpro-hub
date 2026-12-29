@@ -8,6 +8,7 @@ coverage/
 # Tauri & Rust Build Outputs
 apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/resources/gpro-hub-server.cjs
+apps/desktop/src-tauri/resources/node-runtime/
 
 # Environment & Local Secrets (NEVER commit)
 .env
