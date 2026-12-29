@@ -3,11 +3,12 @@ import {
   ChevronDown,
   Circle,
   ExternalLink,
+  Info,
   KeyRound,
   ShieldCheck,
   Upload,
 } from 'lucide-react';
-import { useState, type ChangeEvent } from 'react';
+import { useEffect, useState, type ChangeEvent, type DragEvent } from 'react';
 import type { ApiClient, SetupStatus } from '../lib/api';
 import { openExternal } from '../lib/bridge';
 import { t, type Lang } from '../lib/i18n';
@@ -20,44 +21,91 @@ interface SetupWizardViewProps {
   onNotify: (msg: string, tone?: 'ok' | 'info' | 'error') => void;
 }
 
+const CORE_ENABLE_URL =
+  'https://console.cloud.google.com/apis/enableflow?apiid=gmail.googleapis.com,calendar-json.googleapis.com,drive.googleapis.com,docs.googleapis.com,tasks.googleapis.com,people.googleapis.com';
+const NOTEBOOK_ENABLE_URL =
+  'https://console.cloud.google.com/apis/enableflow?apiid=notebook.googleapis.com';
+const AUTH_OVERVIEW_URL = 'https://console.cloud.google.com/auth/overview';
+const AUTH_AUDIENCE_URL = 'https://console.cloud.google.com/auth/audience';
+const AUTH_CLIENTS_CREATE_URL = 'https://console.cloud.google.com/auth/clients/create';
+
+function withProject(baseUrl: string, rawProjectId: string): string {
+  const id = rawProjectId.trim();
+  if (!id) return baseUrl;
+  const sep = baseUrl.includes('?') ? '&' : '?';
+  return `${baseUrl}${sep}project=${encodeURIComponent(id)}`;
+}
+
+function StepList({ items }: { items: Array<{ key: string; content: React.ReactNode }> }) {
+  return (
+    <ol className="space-y-1.5 pl-0 m-0 list-none text-[13px] leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
+      {items.map((item, idx) => (
+        <li key={item.key} className="flex items-start gap-2">
+          <span
+            className="w-5 h-5 rounded-full text-[12px] font-semibold tabular-nums flex items-center justify-center shrink-0 mt-0.5"
+            style={{ backgroundColor: 'var(--bg-inset)', color: 'var(--ink-primary)' }}
+            aria-hidden="true"
+          >
+            {idx + 1}
+          </span>
+          <span className="min-w-0 flex-1">{item.content}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: SetupWizardViewProps) {
+  const [projectId, setProjectId] = useState('');
   const [secretText, setSecretText] = useState('');
   const [showPaste, setShowPaste] = useState(false);
   const [showVaultDetail, setShowVaultDetail] = useState(false);
-  const [preset, setPreset] = useState<'all' | 'workspace' | 'notebook' | 'core'>('all');
+  const [dragOver, setDragOver] = useState(false);
+  // Default to workspace (6 core APIs) so users are never blocked by Notebook preview API access.
+  const [preset, setPreset] = useState<'workspace' | 'all' | 'notebook' | 'core'>('workspace');
   const [julesKey, setJulesKey] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (setup?.clientSecret.projectId && !projectId) {
+      setProjectId(setup.clientSecret.projectId);
+    }
+  }, [setup?.clientSecret.projectId]);
 
   if (!setup) {
     return <div className="surface-panel p-6 h-40 animate-pulse" aria-label="Loading setup status" />;
   }
 
-  const steps = [
+  const trimmedProjectId = projectId.trim();
+
+  const progressSteps = [
     {
-      title: lang === 'zh' ? '创建免费项目' : 'Free Google project',
+      title: lang === 'zh' ? '准备 Google 凭证' : 'Prepare Google JSON',
       done: setup.clientSecret.configured,
     },
     {
-      title: lang === 'zh' ? '开启常用接口' : 'Enable APIs',
+      title: lang === 'zh' ? '导入 JSON 文件' : 'Import JSON file',
       done: setup.clientSecret.configured,
     },
     {
-      title: lang === 'zh' ? '拖入凭证并授权' : 'Upload & authorize',
+      title: lang === 'zh' ? 'Chrome 授权登录' : 'Authorize in Chrome',
       done: setup.oauth.connected,
     },
     {
-      title: lang === 'zh' ? '可选：Jules 密钥' : 'Optional Jules key',
+      title: lang === 'zh' ? '可选：Jules 密钥' : 'Optional: Jules key',
       done: setup.jules.configured,
     },
   ];
 
-  const handleFile = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const text = await file.text();
+  const importJsonText = async (text: string) => {
     setBusy(true);
     try {
-      await api.importClientSecret(text);
+      const res = await api.importClientSecret(text);
+      if (res.projectId) {
+        setProjectId(res.projectId);
+      }
+      setSecretText('');
+      setShowPaste(false);
       await onRefresh();
       onNotify(lang === 'zh' ? '凭证文件已安全保存至本机' : 'Credentials saved securely on this Mac');
     } catch (err) {
@@ -67,20 +115,19 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
     }
   };
 
-  const handlePasteImport = async () => {
-    if (!secretText.trim()) return;
-    setBusy(true);
-    try {
-      await api.importClientSecret(secretText);
-      setSecretText('');
-      setShowPaste(false);
-      await onRefresh();
-      onNotify(lang === 'zh' ? '凭证已安全保存' : 'Credentials saved');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : String(err), 'error');
-    } finally {
-      setBusy(false);
-    }
+  const handleFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await importJsonText(await file.text());
+    e.target.value = '';
+  };
+
+  const handleDrop = async (e: DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    setDragOver(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    await importJsonText(await file.text());
   };
 
   const handleAuthorize = async () => {
@@ -91,7 +138,7 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
       onNotify(
         lang === 'zh'
           ? '已在浏览器打开 Google 授权页，完成后回到这里点右上角刷新。'
-          : 'Google sign-in opened in Chrome. Come back and click Refresh once approved.'
+          : 'Google sign-in opened in Chrome. Return here and click Refresh once approved.'
       );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), 'error');
@@ -119,14 +166,14 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
     <div className="space-y-6">
       <div>
         <h1 className="text-[24px] font-semibold tracking-tight">{t(lang, 'setupTitle')}</h1>
-        <p className="text-[14px] mt-1" style={{ color: 'var(--ink-secondary)' }}>
+        <p className="text-[14px] mt-1 max-w-[70ch]" style={{ color: 'var(--ink-secondary)' }}>
           {t(lang, 'setupSubtitle')}
         </p>
       </div>
 
       {/* Horizontal Step Progress Strip */}
       <div className="surface-panel p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-        {steps.map((step, idx) => (
+        {progressSteps.map((step, idx) => (
           <div key={step.title} className="surface-inset px-3.5 py-2.5 flex items-center gap-2.5">
             {step.done ? (
               <CheckCircle2 size={17} aria-hidden="true" style={{ color: 'var(--svc-drive-ink)', flexShrink: 0 }} />
@@ -143,66 +190,410 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
         ))}
       </div>
 
-      {/* Step 1 & 2 */}
-      <section className="surface-panel p-5 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[16px] font-semibold">
-            {lang === 'zh' ? '1. 创建免费 Google 项目（无需绑卡）' : '1. Create a free Google Cloud project'}
-          </h2>
+      {/* Step 1: Zero-Guesswork 1.1 -> 1.4 Click-by-Click Walkthrough */}
+      <section className="surface-panel p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-4 hairline-b">
+          <div>
+            <h2 className="text-[16px] font-semibold">
+              {lang === 'zh' ? '1. 准备免费的 Google 桌面端凭证（照着点 4 次）' : '1. Get a free Google Desktop JSON (4 guided clicks)'}
+            </h2>
+            <p className="text-[13px] mt-1" style={{ color: 'var(--ink-secondary)' }}>
+              {lang === 'zh'
+                ? '全程无需绑定银行卡、无需提交审核。下面每一步都标出了网页里的准确中英文按钮名称。'
+                : 'No credit card or verification review required. Every micro-step names the exact button labels shown on Google Cloud Console.'}
+            </p>
+          </div>
           <span
-            className="text-[12px] font-medium px-2.5 py-0.5 rounded-full"
+            className="text-[12px] font-medium px-2.5 py-0.5 rounded-full shrink-0"
             style={{ backgroundColor: 'var(--svc-drive-tint)', color: 'var(--svc-drive-ink)' }}
           >
-            {lang === 'zh' ? '完全免费' : 'Free tier'}
+            {lang === 'zh' ? '完全免费，免绑卡' : 'Free, no card needed'}
           </span>
         </div>
-        <p className="text-[13.5px] max-w-[68ch]" style={{ color: 'var(--ink-secondary)' }}>
-          {lang === 'zh'
-            ? '点击下面按钮创建一个属于你自己的桌面应用凭证，不用经过任何第三方服务器，也不用申请审核。'
-            : 'Create your own Desktop App credential directly inside Google Cloud. No third-party servers ever see your tokens.'}
-        </p>
 
-        <div className="flex flex-wrap gap-2.5">
-          <button type="button" onClick={() => void openExternal(setup.links.gcpCreateProject)} className="btn-secondary">
-            {lang === 'zh' ? '创建项目' : 'Create project'}
-            <ExternalLink size={13} aria-hidden="true" />
-          </button>
-          <button type="button" onClick={() => void openExternal(setup.links.gcpOAuthConsent)} className="btn-secondary">
-            {lang === 'zh' ? '配置同意屏幕' : 'Consent screen'}
-            <ExternalLink size={13} aria-hidden="true" />
-          </button>
-          <button type="button" onClick={() => void openExternal(setup.links.gcpCredentials)} className="btn-secondary">
-            {lang === 'zh' ? '下载桌面端 JSON 凭证' : 'Download Desktop JSON'}
-            <ExternalLink size={13} aria-hidden="true" />
-          </button>
-        </div>
-
-        <div className="pt-2 hairline-t space-y-2.5">
-          <div className="text-[13px] font-semibold">
-            {lang === 'zh' ? '2. 一键开启需要的功能接口' : '2. Enable the Google APIs you want'}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {setup.links.apiEnablement.map((apiItem) => (
+        <div className="divider-list">
+          {/* 1.1 Create Free Project */}
+          <div className="py-5 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-[14.5px] font-semibold tabular-nums">
+                {lang === 'zh' ? '1.1 创建免费 Google 项目' : '1.1 Create a free Google Cloud project'}
+              </h3>
               <button
-                key={apiItem.id}
                 type="button"
-                onClick={() => void openExternal(apiItem.url)}
-                className="btn-quiet surface-inset h-8 px-3 text-[12.5px]"
+                onClick={() => void openExternal(setup.links.gcpCreateProject)}
+                className="btn-secondary h-9 shrink-0"
               >
-                {apiItem.label}
-                <ExternalLink size={12} aria-hidden="true" />
+                {lang === 'zh' ? '打开创建项目页' : 'Open Create Project'}
+                <ExternalLink size={13} aria-hidden="true" />
               </button>
-            ))}
+            </div>
+
+            <StepList
+              items={
+                lang === 'zh'
+                  ? [
+                      {
+                        key: 'name',
+                        content: (
+                          <>
+                            项目名称（Project name）填 <strong>gpro-hub</strong>，直接点蓝色 <strong>「创建 / Create」</strong>。如果弹出免费试用或结算提示，直接跳过或关掉，不用绑卡。
+                          </>
+                        ),
+                      },
+                      {
+                        key: 'select',
+                        content: (
+                          <>
+                            等右上角小铃铛提示创建完成，点击里面的 <strong>「选择项目 / Select project」</strong>。
+                          </>
+                        ),
+                      },
+                      {
+                        key: 'pid',
+                        content: (
+                          <>
+                            （可选）把浏览器地址栏 <strong>?project=xxxx</strong> 后面的项目 ID 贴到下面输入框，1.2 到 1.4 的按钮就会自动精准打开这个项目。
+                          </>
+                        ),
+                      },
+                    ]
+                  : [
+                      {
+                        key: 'name',
+                        content: (
+                          <>
+                            Enter <strong>gpro-hub</strong> in Project name and click blue <strong>Create</strong>. Close or skip any free-trial or billing banner — no card is needed.
+                          </>
+                        ),
+                      },
+                      {
+                        key: 'select',
+                        content: (
+                          <>
+                            Wait for the top-right notification bell to finish, then click <strong>Select project</strong>.
+                          </>
+                        ),
+                      },
+                      {
+                        key: 'pid',
+                        content: (
+                          <>
+                            (Optional) Paste the project ID from <strong>?project=xxxx</strong> in your browser address bar below so steps 1.2–1.4 open this project directly.
+                          </>
+                        ),
+                      },
+                    ]
+              }
+            />
+
+            <div className="pt-1 flex flex-col sm:flex-row sm:items-center gap-2.5 max-w-xl">
+              <label htmlFor="gcp-project-id" className="text-[12.5px] font-medium shrink-0" style={{ color: 'var(--ink-secondary)' }}>
+                {lang === 'zh' ? '项目 ID（选填）' : 'Project ID (optional)'}
+              </label>
+              <input
+                id="gcp-project-id"
+                type="text"
+                value={projectId}
+                onChange={(e) => setProjectId(e.target.value)}
+                placeholder={lang === 'zh' ? '例如 gpro-hub-482910，选填' : 'e.g. gpro-hub-482910'}
+                className="field-input flex-1 h-9 px-3 text-[13px]"
+              />
+              {trimmedProjectId && (
+                <span
+                  className="text-[12px] font-medium px-2.5 py-1 rounded-full shrink-0"
+                  style={{ backgroundColor: 'var(--svc-mail-tint)', color: 'var(--svc-mail-ink)' }}
+                >
+                  {lang === 'zh' ? '已自动绑定后续链接' : 'Links scoped'}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* 1.2 Enable APIs */}
+          <div className="py-5 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-[14.5px] font-semibold tabular-nums">
+                {lang === 'zh' ? '1.2 一键开启 Google API' : '1.2 Enable Google APIs in one click'}
+              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void openExternal(withProject(CORE_ENABLE_URL, trimmedProjectId))}
+                  className="btn-primary h-9 shrink-0"
+                >
+                  {lang === 'zh' ? '一键开启 6 个核心 API' : 'Enable 6 Core APIs'}
+                  <ExternalLink size={13} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void openExternal(withProject(NOTEBOOK_ENABLE_URL, trimmedProjectId))}
+                  className="btn-quiet surface-inset h-9 px-3 text-[12.5px] shrink-0"
+                >
+                  {lang === 'zh' ? '可选：Notebook 预览 API' : 'Optional: Notebook API'}
+                  <ExternalLink size={12} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            <StepList
+              items={
+                lang === 'zh'
+                  ? [
+                      {
+                        key: 'top',
+                        content: (
+                          <>
+                            打开网页后，先确认顶部左上角选中的项目是 <strong>{trimmedProjectId || 'gpro-hub'}</strong>。
+                          </>
+                        ),
+                      },
+                      {
+                        key: 'next',
+                        content: (
+                          <>
+                            依次点击蓝色 <strong>「下一步 / Next」</strong> → 蓝色 <strong>「启用 / Enable」</strong>，等几秒钟进度条跑完即可（一次打包开启 Gmail、日历、Drive、Docs、Tasks、通讯录）。
+                          </>
+                        ),
+                      },
+                      {
+                        key: 'nb',
+                        content: (
+                          <>
+                            Gemini Notebook 接口目前仍在预览阶段，如果启用失败不影响任何基础办公功能，可先跳过。
+                          </>
+                        ),
+                      },
+                    ]
+                  : [
+                      {
+                        key: 'top',
+                        content: (
+                          <>
+                            Confirm the top-left project selector shows <strong>{trimmedProjectId || 'gpro-hub'}</strong>.
+                          </>
+                        ),
+                      },
+                      {
+                        key: 'next',
+                        content: (
+                          <>
+                            Click blue <strong>Next</strong>, then blue <strong>Enable</strong>, and wait a few seconds. This enables Gmail, Calendar, Drive, Docs, Tasks, and Contacts all at once.
+                          </>
+                        ),
+                      },
+                      {
+                        key: 'nb',
+                        content: (
+                          <>
+                            The Gemini Notebook preview API is optional — skip it if your project does not have preview access yet.
+                          </>
+                        ),
+                      },
+                    ]
+              }
+            />
+          </div>
+
+          {/* 1.3 OAuth Consent Screen & Audience */}
+          <div className="py-5 space-y-4">
+            <h3 className="text-[14.5px] font-semibold tabular-nums">
+              {lang === 'zh'
+                ? '1.3 配置 OAuth 同意屏幕与使用权限（防 403 报错关键一步）'
+                : '1.3 Configure OAuth consent screen & audience (avoids 403 errors)'}
+            </h3>
+
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              <div className="surface-inset p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[13.5px] font-semibold">
+                    {lang === 'zh' ? '第一步：填写应用信息' : 'Part A: App information'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void openExternal(withProject(AUTH_OVERVIEW_URL, trimmedProjectId))}
+                    className="btn-secondary h-8 text-[12.5px]"
+                  >
+                    {lang === 'zh' ? '去配置应用' : 'Configure app'}
+                    <ExternalLink size={12} aria-hidden="true" />
+                  </button>
+                </div>
+                <StepList
+                  items={
+                    lang === 'zh'
+                      ? [
+                          { key: 'a1', content: <>点蓝色 <strong>「开始 / Get started」</strong>。</> },
+                          { key: 'a2', content: <>应用名称填 <strong>gpro-hub</strong>，支持邮箱选你自己的 Gmail → 下一步。</> },
+                          { key: 'a3', content: <>目标群体选 <strong>「外部 / External」</strong> → 下一步。</> },
+                          { key: 'a4', content: <>联系邮箱填你自己的 Gmail → 下一步。</> },
+                          {
+                            key: 'a5',
+                            content: (
+                              <>
+                                勾选 <strong>「我同意 Google API 服务：用户数据政策」</strong> → 点 <strong>「继续 / Continue」</strong> → 点 <strong>「创建 / Create」</strong>。
+                              </>
+                            ),
+                          },
+                        ]
+                      : [
+                          { key: 'a1', content: <>Click blue <strong>Get started</strong>.</> },
+                          { key: 'a2', content: <>App name: <strong>gpro-hub</strong>, Support email: your Gmail → Next.</> },
+                          { key: 'a3', content: <>Audience: pick <strong>External</strong> → Next.</> },
+                          { key: 'a4', content: <>Contact email: enter your Gmail → Next.</> },
+                          {
+                            key: 'a5',
+                            content: (
+                              <>
+                                Check <strong>I agree to the Google API Services: User Data Policy</strong> → <strong>Continue</strong> → <strong>Create</strong>.
+                              </>
+                            ),
+                          },
+                        ]
+                  }
+                />
+              </div>
+
+              <div className="surface-inset p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[13.5px] font-semibold">
+                    {lang === 'zh' ? '第二步：放行你自己的账号' : 'Part B: Allow your Gmail'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void openExternal(withProject(AUTH_AUDIENCE_URL, trimmedProjectId))}
+                    className="btn-secondary h-8 text-[12.5px]"
+                  >
+                    {lang === 'zh' ? '发布或加测试用户' : 'Publish / Test users'}
+                    <ExternalLink size={12} aria-hidden="true" />
+                  </button>
+                </div>
+                <StepList
+                  items={
+                    lang === 'zh'
+                      ? [
+                          {
+                            key: 'b1',
+                            content: (
+                              <>
+                                <strong>推荐做法：</strong>点击 <strong>「发布应用 / Publish app」→「确认 / Confirm」</strong>，这样本机授权会长期自动续期，不用每 7 天重新登录。
+                              </>
+                            ),
+                          },
+                          {
+                            key: 'b2',
+                            content: (
+                              <>
+                                <strong>备选做法：</strong>如果暂时不想发布，就在下方 <strong>「测试用户 / Test users」</strong> 点 <strong>「+ 添加用户 / + Add users」</strong>，填入你自己的 Gmail 并点保存。
+                              </>
+                            ),
+                          },
+                        ]
+                      : [
+                          {
+                            key: 'b1',
+                            content: (
+                              <>
+                                <strong>Recommended:</strong> Click <strong>Publish app → Confirm</strong> so your local token keeps renewing automatically instead of expiring every 7 days.
+                              </>
+                            ),
+                          },
+                          {
+                            key: 'b2',
+                            content: (
+                              <>
+                                <strong>Alternative:</strong> Under <strong>Test users</strong>, click <strong>+ Add users</strong>, enter your own Gmail address, and click Save.
+                              </>
+                            ),
+                          },
+                        ]
+                  }
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* 1.4 Create Desktop Client & Download JSON */}
+          <div className="pt-5 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-[14.5px] font-semibold tabular-nums">
+                {lang === 'zh' ? '1.4 创建桌面客户端并下载 JSON 凭证' : '1.4 Create Desktop client & download JSON'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => void openExternal(withProject(AUTH_CLIENTS_CREATE_URL, trimmedProjectId))}
+                className="btn-secondary h-9 shrink-0"
+              >
+                {lang === 'zh' ? '打开创建客户端页' : 'Open Create Client'}
+                <ExternalLink size={13} aria-hidden="true" />
+              </button>
+            </div>
+
+            <StepList
+              items={
+                lang === 'zh'
+                  ? [
+                      {
+                        key: 'c1',
+                        content: (
+                          <>
+                            应用类型（Application type）下拉菜单选 <strong>「桌面应用 / Desktop app」</strong>。
+                          </>
+                        ),
+                      },
+                      {
+                        key: 'c2',
+                        content: (
+                          <>
+                            名称保持默认或填 <strong>gpro-hub</strong>，点蓝色 <strong>「创建 / Create」</strong>。
+                          </>
+                        ),
+                      },
+                      {
+                        key: 'c3',
+                        content: (
+                          <>
+                            在弹出的窗口里点 <strong>「下载 JSON / Download JSON」</strong> 保存到本机「下载」文件夹，然后点 <strong>「确定 / OK」</strong>。
+                          </>
+                        ),
+                      },
+                    ]
+                  : [
+                      {
+                        key: 'c1',
+                        content: (
+                          <>
+                            Open the Application type dropdown and choose <strong>Desktop app</strong>.
+                          </>
+                        ),
+                      },
+                      {
+                        key: 'c2',
+                        content: (
+                          <>
+                            Leave the name or enter <strong>gpro-hub</strong>, then click blue <strong>Create</strong>.
+                          </>
+                        ),
+                      },
+                      {
+                        key: 'c3',
+                        content: (
+                          <>
+                            In the confirmation dialog, click <strong>Download JSON</strong> to save the file into Downloads, then click <strong>OK</strong>.
+                          </>
+                        ),
+                      },
+                    ]
+              }
+            />
           </div>
         </div>
       </section>
 
-      {/* Step 3: Drag & drop JSON + Chrome Authorize */}
+      {/* Step 2 & 3: Import JSON + Chrome Authorize */}
       <section className="surface-panel p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[16px] font-semibold flex items-center gap-2">
             <ShieldCheck size={17} aria-hidden="true" style={{ color: 'var(--svc-drive-ink)' }} />
-            {lang === 'zh' ? '3. 拖入凭证文件并在 Chrome 授权' : '3. Drop your credentials file and sign in'}
+            {lang === 'zh' ? '2. 导入 JSON 凭证并在 Chrome 授权' : '2. Import JSON & sign in with Chrome'}
           </h2>
           <span className="text-[12.5px]" style={{ color: 'var(--ink-muted)' }}>
             {setup.oauth.connected
@@ -212,21 +603,36 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
         </div>
 
         <label
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOver(true);
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => void handleDrop(e)}
           className="surface-inset border border-dashed flex flex-col items-center justify-center gap-2 p-6 text-center cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
-          style={{ borderColor: 'var(--border-strong)' }}
+          style={{
+            borderColor: dragOver ? 'var(--accent-focus)' : 'var(--border-strong)',
+            backgroundColor: dragOver ? 'var(--svc-mail-tint)' : undefined,
+          }}
         >
           <Upload size={20} aria-hidden="true" style={{ color: 'var(--ink-secondary)' }} />
           <span className="text-[14px] font-medium">
             {setup.clientSecret.configured
               ? lang === 'zh'
-                ? '已导入凭证文件（点击可重新更换）'
-                : 'Credentials imported (click to replace)'
+                ? '已导入凭证文件（拖入或点击可重新更换）'
+                : 'Credentials imported (drop or click to replace)'
               : lang === 'zh'
-                ? '拖入或点击选择 Google 下载的 JSON 凭证文件'
-                : 'Drop or click to select your downloaded Google JSON file'}
+                ? '把刚下载的 JSON 文件拖到这里，或点击选择'
+                : 'Drop the downloaded JSON file here, or click to browse'}
           </span>
           <span className="text-[12px]" style={{ color: 'var(--ink-muted)' }}>
-            {lang === 'zh' ? '文件仅保存在本机，不会上传到网络' : 'Stored strictly on this Mac, never uploaded'}
+            {lang === 'zh'
+              ? setup.clientSecret.configured && setup.clientSecret.projectId
+                ? `当前项目：${setup.clientSecret.projectId} · 仅存本机`
+                : '文件仅保存在本机电脑，不会上传到任何服务器'
+              : setup.clientSecret.configured && setup.clientSecret.projectId
+                ? `Project: ${setup.clientSecret.projectId} · stored locally only`
+                : 'Stored strictly on this Mac, never uploaded'}
           </span>
           <input type="file" accept="application/json,.json" onChange={(e) => void handleFile(e)} className="hidden" />
         </label>
@@ -241,7 +647,7 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
             aria-hidden="true"
             className={`transition-transform ${showPaste ? 'rotate-180' : ''}`}
           />
-          {lang === 'zh' ? '也可以直接粘贴文件内容' : 'Or paste JSON contents instead'}
+          {lang === 'zh' ? '也可以直接粘贴 JSON 内容' : 'Or paste JSON contents instead'}
         </button>
 
         {showPaste && (
@@ -256,7 +662,7 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
             <button
               type="button"
               disabled={busy || !secretText.trim()}
-              onClick={() => void handlePasteImport()}
+              onClick={() => void importJsonText(secretText)}
               className="btn-secondary"
             >
               {lang === 'zh' ? '导入粘贴内容' : 'Import pasted JSON'}
@@ -268,14 +674,18 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
           <select
             aria-label={lang === 'zh' ? '授权范围' : 'Access scope'}
             value={preset}
-            onChange={(e) => setPreset(e.target.value as 'all' | 'workspace' | 'notebook' | 'core')}
+            onChange={(e) => setPreset(e.target.value as 'workspace' | 'all' | 'notebook' | 'core')}
             className="field-input h-10 px-3 flex-1"
           >
-            <option value="all">
-              {lang === 'zh' ? '全部推荐功能（邮件草稿 + 日历 + 云盘 + 知识库）' : 'All recommended (Mail draft + Calendar + Drive + Notebook)'}
-            </option>
             <option value="workspace">
-              {lang === 'zh' ? '仅日常办公（邮件草稿 + 日历 + 云盘 + 待办）' : 'Everyday Office only'}
+              {lang === 'zh'
+                ? '基础办公 6 件套（Gmail 草稿 / 日历 / 云盘 / 文档 / 待办 / 通讯录 — 最稳推荐）'
+                : 'Core Office 6-pack (Gmail Draft, Calendar, Drive, Docs, Tasks, Contacts — Recommended)'}
+            </option>
+            <option value="all">
+              {lang === 'zh'
+                ? '全部功能（含 Gemini Notebook 预览接口）'
+                : 'All scopes (includes Gemini Notebook preview API)'}
             </option>
             <option value="notebook">
               {lang === 'zh' ? '仅知识库（Notebook + 云盘只读）' : 'Notebook + Drive read-only'}
@@ -290,8 +700,42 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
             onClick={() => void handleAuthorize()}
             className="btn-primary h-10 px-5 shrink-0"
           >
-            {lang === 'zh' ? '在 Chrome 中安全授权' : 'Sign in with Chrome'}
+            {lang === 'zh' ? '在 Chrome 中授权' : 'Authorize in Chrome'}
           </button>
+        </div>
+
+        {/* Reassurance callout for Chrome's unverified personal app warning */}
+        <div
+          className="rounded-[10px] p-4 flex items-start gap-3 text-[13px] leading-relaxed"
+          style={{
+            backgroundColor: 'var(--svc-flow-tint)',
+            color: 'var(--ink-primary)',
+          }}
+        >
+          <Info
+            size={17}
+            aria-hidden="true"
+            className="mt-0.5 shrink-0"
+            style={{ color: 'var(--svc-flow-ink)' }}
+          />
+          <div className="space-y-1 min-w-0">
+            <div className="font-semibold" style={{ color: 'var(--svc-flow-ink)' }}>
+              {lang === 'zh'
+                ? '看到「Google 尚未验证此应用」别慌'
+                : 'Seeing "Google hasn’t verified this app"? Totally normal'}
+            </div>
+            <p style={{ color: 'var(--ink-secondary)' }}>
+              {lang === 'zh' ? (
+                <>
+                  因为这是你自己刚建的私有个人项目，点击提示页左下角 <strong>「高级 / Advanced」→「转至 gpro-hub（不安全）」</strong>，勾选所需权限后点 <strong>「继续 / Continue」</strong> 即可。所有授权令牌仅保存在你本机 <strong>~/.gpro-hub/</strong>，不会发给任何人。
+                </>
+              ) : (
+                <>
+                  Because this is your own private project, click <strong>Advanced → Go to gpro-hub (unsafe)</strong>, check the requested permissions, and click <strong>Continue</strong>. Tokens stay exclusively inside <strong>~/.gpro-hub/</strong> on this Mac.
+                </>
+              )}
+            </p>
+          </div>
         </div>
 
         {setup.oauth.connected && (
@@ -310,12 +754,12 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
         )}
       </section>
 
-      {/* Step 4: Optional Jules Key */}
+      {/* Step 3: Optional Jules Key */}
       <section className="surface-panel p-5 sm:p-6 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[16px] font-semibold flex items-center gap-2">
             <KeyRound size={17} aria-hidden="true" style={{ color: 'var(--svc-jules-ink)' }} />
-            {lang === 'zh' ? '4. 可选：连接 Jules 云端编程' : '4. Optional: Connect Jules'}
+            {lang === 'zh' ? '3. 可选：连接 Jules 云端编程' : '3. Optional: Connect Jules'}
           </h2>
           <button type="button" onClick={() => void openExternal(setup.links.julesSettings)} className="btn-quiet text-[12.5px] h-7 px-2">
             {lang === 'zh' ? '获取密钥' : 'Get key'}
