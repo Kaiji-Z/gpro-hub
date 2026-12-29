@@ -302,12 +302,14 @@ export interface LoopbackOAuthHandle {
   cancel: () => void;
 }
 
+export const DEFAULT_OAUTH_LOOPBACK_TIMEOUT_MS = 15 * 60 * 1000;
+
 export async function startLoopbackOAuthFlow(options: {
   vaultDir: string;
   preset?: ScopePreset;
   timeoutMs?: number;
 }): Promise<LoopbackOAuthHandle> {
-  const { vaultDir, preset = 'workspace', timeoutMs = 180_000 } = options;
+  const { vaultDir, preset = 'workspace', timeoutMs = DEFAULT_OAUTH_LOOPBACK_TIMEOUT_MS } = options;
   initProxySupport(readConfig(vaultDir).proxyUrl);
   const scopes = SCOPE_PRESETS[preset] ?? SCOPE_PRESETS.workspace;
   const secret = readClientSecret(vaultDir);

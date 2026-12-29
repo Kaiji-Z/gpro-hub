@@ -22,6 +22,49 @@ export class GoogleApiError extends Error {
   }
 }
 
+export function sanitizeErrorResponseBody(
+  text: string,
+  status: number,
+  statusText?: string
+): { message: string; code: string } {
+  const trimmed = text.trim();
+  const fallbackCode = `HTTP_${status}`;
+
+  if (!trimmed) {
+    return {
+      code: fallbackCode,
+      message: statusText || `HTTP ${status} request failed.`,
+    };
+  }
+
+  try {
+    const json = JSON.parse(trimmed) as {
+      error?: { message?: string; status?: string; code?: number };
+    };
+    if (json.error?.message || json.error?.status) {
+      return {
+        code: json.error.status ?? fallbackCode,
+        message: json.error.message ?? statusText ?? `HTTP ${status} request failed.`,
+      };
+    }
+  } catch {
+    // Non-JSON response falls through to HTML / plain-text handling.
+  }
+
+  if (/<!doctype\s+html|<html[\s>]/i.test(trimmed)) {
+    const label = statusText ? ` (${statusText})` : '';
+    return {
+      code: fallbackCode,
+      message: `Google API returned HTTP ${status}${label} — endpoint unavailable or preview access not enabled.`,
+    };
+  }
+
+  return {
+    code: fallbackCode,
+    message: trimmed.slice(0, 320),
+  };
+}
+
 export async function googleJsonFetch<T>(
   url: string,
   init: RequestInit & { service: string; timeoutMs?: number; hintOnStatus?: Record<number, string> }
@@ -48,23 +91,12 @@ export async function googleJsonFetch<T>(
   const text = await response.text();
 
   if (!response.ok) {
-    let parsedMessage = text || response.statusText || 'Request failed';
-    let parsedCode = `HTTP_${response.status}`;
-    try {
-      const json = JSON.parse(text) as {
-        error?: { message?: string; status?: string; code?: number };
-      };
-      if (json.error?.message) parsedMessage = json.error.message;
-      if (json.error?.status) parsedCode = json.error.status;
-    } catch {
-      parsedMessage = parsedMessage.slice(0, 320);
-    }
-
+    const parsed = sanitizeErrorResponseBody(text, response.status, response.statusText);
     throw new GoogleApiError({
       service,
       status: response.status,
-      code: parsedCode,
-      message: parsedMessage,
+      code: parsed.code,
+      message: parsed.message,
       hint: hintOnStatus?.[response.status],
     });
   }

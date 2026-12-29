@@ -2,9 +2,10 @@ import type { NotebookItem, NotebookSource } from '../types.js';
 import { getValidAccessToken } from '../auth/oauth.js';
 import { googleJsonFetch } from './http.js';
 
-const NOTEBOOK_API = 'https://notebook.googleapis.com/v1alpha';
+export const NOTEBOOK_API = 'https://notebook.googleapis.com/v1';
+
 const PREVIEW_HINT =
-  'Enable Gemini Notebook API (notebook.googleapis.com) in your Google Cloud project if your account has preview access, or click Open in NotebookLM Chrome (https://notebooklm.google.com/) as a zero-friction fallback.';
+  'Enable Gemini Notebook API (notebook.googleapis.com) in your Google Cloud project if your account has access, or click Open in NotebookLM Chrome (https://notebooklm.google.com/) as a zero-friction fallback.';
 
 function extractId(name: string): string {
   const parts = name.split('/');
@@ -27,27 +28,87 @@ const HINT_MAP: Record<number, string> = {
   404: PREVIEW_HINT,
 };
 
-interface RawNotebook {
-  name: string;
+export interface RawNotebook {
+  name?: string;
+  id?: string;
   title?: string;
+  displayName?: string;
   description?: string;
   sourceCount?: number;
   updateTime?: string;
   createTime?: string;
 }
 
-interface RawSource {
-  name: string;
+export interface RawSource {
+  name?: string;
+  id?: string;
   title?: string;
+  displayName?: string;
   webUrl?: string;
+  uri?: string;
+  url?: string;
   textContent?: string;
   status?: string;
   createTime?: string;
 }
 
+function mapNotebook(nb: RawNotebook): NotebookItem {
+  const rawName = nb.name ?? (nb.id ? `notebooks/${nb.id}` : 'notebooks/unknown');
+  const id = nb.id ?? extractId(rawName);
+  return {
+    id,
+    name: rawName,
+    title: nb.title ?? nb.displayName ?? 'Untitled Notebook',
+    description: nb.description,
+    sourceCount: nb.sourceCount ?? 0,
+    updatedAt: nb.updateTime ?? nb.createTime ?? new Date().toISOString(),
+    chromeUrl: `https://notebooklm.google.com/notebook/${encodeURIComponent(id)}`,
+  };
+}
+
+function mapSource(src: RawSource, notebookId: string): NotebookSource {
+  const rawName = src.name ?? (src.id ? `notebooks/${notebookId}/sources/${src.id}` : `sources/unknown`);
+  const webUrl = src.webUrl ?? src.uri ?? src.url;
+  const isYoutube = Boolean(webUrl && /youtube\.com|youtu\.be/i.test(webUrl));
+  return {
+    id: src.id ?? extractId(rawName),
+    notebookId,
+    title: src.title ?? src.displayName ?? webUrl ?? 'Source',
+    type: webUrl ? (isYoutube ? 'youtube' : 'url') : 'text',
+    url: webUrl,
+    preview: src.textContent?.slice(0, 180),
+    status: src.status === 'PROCESSING' ? 'processing' : src.status === 'FAILED' ? 'failed' : 'ready',
+    createdAt: src.createTime ?? new Date().toISOString(),
+  };
+}
+
+export function parseNotebookListResponse(res: {
+  notebooks?: RawNotebook[];
+  items?: RawNotebook[];
+}): NotebookItem[] {
+  const list = Array.isArray(res.notebooks)
+    ? res.notebooks
+    : Array.isArray(res.items)
+      ? res.items
+      : [];
+  return list.map(mapNotebook);
+}
+
+export function parseNotebookSourcesResponse(
+  res: { sources?: RawSource[]; items?: RawSource[] },
+  notebookId: string
+): NotebookSource[] {
+  const list = Array.isArray(res.sources)
+    ? res.sources
+    : Array.isArray(res.items)
+      ? res.items
+      : [];
+  return list.map((src) => mapSource(src, notebookId));
+}
+
 export async function listNotebooks(vaultDir: string): Promise<NotebookItem[]> {
   const { accessToken, projectId } = await getValidAccessToken(vaultDir);
-  const res = await googleJsonFetch<{ notebooks?: RawNotebook[] }>(
+  const res = await googleJsonFetch<{ notebooks?: RawNotebook[]; items?: RawNotebook[] }>(
     `${NOTEBOOK_API}/notebooks`,
     {
       service: 'notebook',
@@ -55,19 +116,7 @@ export async function listNotebooks(vaultDir: string): Promise<NotebookItem[]> {
       hintOnStatus: HINT_MAP,
     }
   );
-
-  return (res.notebooks ?? []).map((nb) => {
-    const id = extractId(nb.name);
-    return {
-      id,
-      name: nb.name,
-      title: nb.title ?? 'Untitled Notebook',
-      description: nb.description,
-      sourceCount: nb.sourceCount ?? 0,
-      updatedAt: nb.updateTime ?? nb.createTime ?? new Date().toISOString(),
-      chromeUrl: `https://notebooklm.google.com/notebook/${encodeURIComponent(id)}`,
-    };
-  });
+  return parseNotebookListResponse(res);
 }
 
 export async function createNotebook(
@@ -99,21 +148,17 @@ export async function createNotebook(
     }),
   });
 
-  const id = extractId(raw.name);
+  const mapped = mapNotebook(raw);
   return {
-    id,
-    name: raw.name,
-    title: raw.title ?? options.title,
+    ...mapped,
+    title: raw.title ?? raw.displayName ?? options.title,
     description: raw.description ?? options.description,
-    sourceCount: 0,
-    updatedAt: raw.updateTime ?? new Date().toISOString(),
-    chromeUrl: `https://notebooklm.google.com/notebook/${encodeURIComponent(id)}`,
   };
 }
 
 export async function listSources(vaultDir: string, notebookId: string): Promise<NotebookSource[]> {
   const { accessToken, projectId } = await getValidAccessToken(vaultDir);
-  const res = await googleJsonFetch<{ sources?: RawSource[] }>(
+  const res = await googleJsonFetch<{ sources?: RawSource[]; items?: RawSource[] }>(
     `${NOTEBOOK_API}/notebooks/${encodeURIComponent(notebookId)}/sources`,
     {
       service: 'notebook',
@@ -121,20 +166,7 @@ export async function listSources(vaultDir: string, notebookId: string): Promise
       hintOnStatus: HINT_MAP,
     }
   );
-
-  return (res.sources ?? []).map((src) => {
-    const isYoutube = src.webUrl && /youtube\.com|youtu\.be/i.test(src.webUrl);
-    return {
-      id: extractId(src.name),
-      notebookId,
-      title: src.title ?? src.webUrl ?? 'Source',
-      type: src.webUrl ? (isYoutube ? 'youtube' : 'url') : 'text',
-      url: src.webUrl,
-      preview: src.textContent?.slice(0, 180),
-      status: src.status === 'PROCESSING' ? 'processing' : src.status === 'FAILED' ? 'failed' : 'ready',
-      createdAt: src.createTime ?? new Date().toISOString(),
-    };
-  });
+  return parseNotebookSourcesResponse(res, notebookId);
 }
 
 export async function addUrlSource(
@@ -169,14 +201,12 @@ export async function addUrlSource(
     }
   );
 
+  const mapped = mapSource(raw, options.notebookId);
   return {
-    id: extractId(raw.name),
-    notebookId: options.notebookId,
-    title: raw.title ?? options.title ?? options.url,
+    ...mapped,
+    title: raw.title ?? raw.displayName ?? options.title ?? options.url,
     type: isYoutube ? 'youtube' : 'url',
     url: options.url,
-    status: 'ready',
-    createdAt: raw.createTime ?? new Date().toISOString(),
   };
 }
 
@@ -211,13 +241,11 @@ export async function addTextSource(
     }
   );
 
+  const mapped = mapSource(raw, options.notebookId);
   return {
-    id: extractId(raw.name),
-    notebookId: options.notebookId,
-    title: raw.title ?? options.title,
+    ...mapped,
+    title: raw.title ?? raw.displayName ?? options.title,
     type: 'text',
     preview: options.content.slice(0, 180),
-    status: 'ready',
-    createdAt: raw.createTime ?? new Date().toISOString(),
   };
 }

@@ -5,6 +5,8 @@ import type { ProxySource, ProxyStatus } from '../types.js';
 const REQUIRED_NO_PROXY = ['127.0.0.1', 'localhost', '::1'];
 
 let activeDispatcher: Dispatcher | null = null;
+let autoSetEnvProxyUrl: string | null = null;
+let autoSetEnvProxySource: ProxySource | null = null;
 let cachedStatus: ProxyStatus = {
   active: false,
   url: null,
@@ -141,12 +143,33 @@ export function initProxySupport(configProxyUrl?: string): ProxyStatus {
   process.env.NO_PROXY = noProxy;
   process.env.no_proxy = noProxy;
 
+  // Preserve the original detected source (e.g. 'macos-system') on repeat calls when the
+  // env vars match the value we populated earlier, rather than flipping to 'env'.
+  let effectiveSource: ProxySource = detected.source;
+  if (
+    detected.active &&
+    detected.source === 'env' &&
+    !configProxyUrl?.trim() &&
+    !process.env.GPRO_HUB_PROXY?.trim() &&
+    autoSetEnvProxyUrl &&
+    autoSetEnvProxySource &&
+    detected.url === autoSetEnvProxyUrl
+  ) {
+    effectiveSource = autoSetEnvProxySource;
+  }
+
   if (detected.active && detected.url) {
     if (!process.env.HTTPS_PROXY && !process.env.https_proxy) {
       process.env.HTTPS_PROXY = detected.url;
+      autoSetEnvProxyUrl = detected.url;
+      autoSetEnvProxySource = effectiveSource;
     }
     if (!process.env.HTTP_PROXY && !process.env.http_proxy) {
       process.env.HTTP_PROXY = detected.url;
+      if (!autoSetEnvProxyUrl) {
+        autoSetEnvProxyUrl = detected.url;
+        autoSetEnvProxySource = effectiveSource;
+      }
     }
     try {
       const agent = new EnvHttpProxyAgent({
@@ -162,7 +185,7 @@ export function initProxySupport(configProxyUrl?: string): ProxyStatus {
     cachedStatus = {
       active: true,
       url: sanitizeProxyUrl(detected.url),
-      source: detected.source,
+      source: effectiveSource,
       noProxy,
     };
   } else {

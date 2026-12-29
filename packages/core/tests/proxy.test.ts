@@ -3,6 +3,7 @@ import { SCOPE_PRESETS } from '../src/auth/oauth.js';
 import {
   detectSystemProxy,
   ensureLocalNoProxy,
+  initProxySupport,
   parseScutilProxyOutput,
   sanitizeProxyUrl,
 } from '../src/net/proxy.js';
@@ -80,5 +81,30 @@ describe('system proxy detection & OAuth scopes', () => {
     expect(SCOPE_PRESETS.notebook).toContain('https://www.googleapis.com/auth/cloud-platform');
     expect(SCOPE_PRESETS.all).toContain('https://www.googleapis.com/auth/notebook');
     expect(SCOPE_PRESETS.all).toContain('https://www.googleapis.com/auth/cloud-platform');
+  });
+
+  it('preserves initial detected proxy.source across repeat initProxySupport calls', () => {
+    const prevHttps = process.env.HTTPS_PROXY;
+    const prevHttp = process.env.HTTP_PROXY;
+    const prevGpro = process.env.GPRO_HUB_PROXY;
+    delete process.env.HTTPS_PROXY;
+    delete process.env.HTTP_PROXY;
+    delete process.env.GPRO_HUB_PROXY;
+    try {
+      const first = initProxySupport();
+      const second = initProxySupport();
+      expect(second.source).toBe(first.source);
+      if (process.platform === 'darwin' && first.active) {
+        expect(first.source).toBe('macos-system');
+        expect(second.source).toBe('macos-system');
+      }
+    } finally {
+      if (prevHttps === undefined) delete process.env.HTTPS_PROXY;
+      else process.env.HTTPS_PROXY = prevHttps;
+      if (prevHttp === undefined) delete process.env.HTTP_PROXY;
+      else process.env.HTTP_PROXY = prevHttp;
+      if (prevGpro === undefined) delete process.env.GPRO_HUB_PROXY;
+      else process.env.GPRO_HUB_PROXY = prevGpro;
+    }
   });
 });

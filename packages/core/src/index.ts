@@ -11,7 +11,12 @@ export {
   sanitizeProxyUrl,
 } from './net/proxy.js';
 export * from './auth/oauth.js';
-export { GoogleApiError } from './services/http.js';
+export { GoogleApiError, sanitizeErrorResponseBody } from './services/http.js';
+export {
+  NOTEBOOK_API,
+  parseNotebookListResponse,
+  parseNotebookSourcesResponse,
+} from './services/notebook.js';
 export { parseAntigravityUsage, probeAntigravityUsage } from './services/antigravity.js';
 export {
   FLOW_CHROME_URL,
