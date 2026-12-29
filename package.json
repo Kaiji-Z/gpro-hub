@@ -1,14 +1,38 @@
 {
   "name": "gpro-hub",
-  "version": "0.1.0",
+  "version": "0.1.4",
   "private": true,
   "type": "module",
-  "description": "Local-First Google AI Pro Unified Desktop Workbench & Agent Toolkit",
+  "description": "Local-first Google AI Pro desktop workbench, observe-first web UI, CLI, and 36-tool MCP server — bring your own Desktop OAuth client, zero vendor servers.",
   "license": "MIT",
+  "homepage": "https://github.com/Kaiji-Z/gpro-hub#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kaiji-Z/gpro-hub.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Kaiji-Z/gpro-hub/issues"
+  },
+  "keywords": [
+    "google-ai-pro",
+    "mcp",
+    "model-context-protocol",
+    "ai-agents",
+    "local-first",
+    "tauri",
+    "gmail",
+    "google-workspace",
+    "notebooklm",
+    "gemini",
+    "antigravity",
+    "cli",
+    "macos"
+  ],
   "scripts": {
     "build": "pnpm --filter @gpro-hub/core build && pnpm --filter @gpro-hub/server build && pnpm --filter @gpro-hub/cli build && pnpm --filter @gpro-hub/web build",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "vitest run",
+    "gen:readme": "pnpm --filter @gpro-hub/core build && node scripts/gen-surface-table.mjs",
     "dev:web": "pnpm --filter @gpro-hub/web dev",
     "dev:server": "pnpm --filter @gpro-hub/server dev",
     "dev:desktop": "pnpm --filter @gpro-hub/desktop dev",

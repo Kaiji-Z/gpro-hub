@@ -1,151 +1,353 @@
 <div align="center">
 
+[English](./README.md) · [简体中文](./README.zh-CN.md)
+
 # gpro-hub
 
-**本地优先的 Google AI Pro 统一桌面工作台与 Agent 工具箱**
+**一个本地优先的工作台与 36 工具 MCP 服务器，统一整合所有 Google AI Pro 权益。**
 
-一个原生 macOS 桌面应用、观察优先 Web 界面、结构化 CLI 和 36 工具 stdio MCP 服务器，把散落的 Google AI Pro 权益整合成一个中枢——**零外部 CLI 依赖地狱、零中转服务器、零 CASA 审核。**
+原生 macOS 桌面应用、观察优先 Web 界面、结构化 CLI 与 stdio MCP 服务器——自带桌面端 OAuth 客户端，零中转服务器，零 CASA 审核。
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6.svg)](https://www.typescriptlang.org/)
-[![Tauri 2](https://img.shields.io/badge/Tauri-2.x-24C8DB.svg)](https://v2.tauri.app/)
-[![MCP Ready](https://img.shields.io/badge/MCP-36%20tools-10B981.svg)](https://modelcontextprotocol.io/)
+[![Node >= 20](https://img.shields.io/badge/node-%3E%3D20-339933.svg)](./package.json)
+[![Version 0.1.4](https://img.shields.io/badge/version-0.1.4-111318.svg)](./package.json)
+[![CI](https://github.com/Kaiji-Z/gpro-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/Kaiji-Z/gpro-hub/actions/workflows/ci.yml)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-10B981.svg)](./CONTRIBUTING.md)
 
-[English](./README.md) · [简体中文](./README.zh-CN.md)
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/home-light.png" alt="gpro-hub 首页浅色模式" />
+      <br /><sub><b>首页（浅色模式）</b></sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/home-dark.png" alt="gpro-hub 首页深色模式" />
+      <br /><sub><b>首页（深色模式）</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/home-light-zh.png" alt="gpro-hub 简体中文界面" />
+      <br /><sub><b>简体中文（双语界面）</b></sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/antigravity-dark.png" alt="Antigravity 双池额度与云端代理页面" />
+      <br /><sub><b>Antigravity 额度与云端编程</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/agent-surface-dark.png" alt="Agent 能力总表（36 项能力）" />
+      <br /><sub><b>Agent 能力总表（36 项能力）</b></sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/setup-wizard-light.png" alt="3 分钟 Google 桌面端 OAuth 连接向导" />
+      <br /><sub><b>3 分钟连接向导</b></sub>
+    </td>
+  </tr>
+</table>
 
 </div>
 
 ---
 
-## 观察优先原则（Observe-First）
+## 为什么选择 `gpro-hub`？
 
-`gpro-hub` 优先为 Agent 设计：所有 Agent 可执行的能力均统一暴露在 CLI、stdio MCP（`36` 个工具）与 `SKILL.md` 中。Web 界面面向人类做状态观察（额度、数据、链接与历史），仅保留确实需要人工亲手操作的控件（OAuth 授权与重新授权、政策复选框、网页专属产品 Chrome 跳转与 API Key 创建）。
+- **为 Agent 优先设计** — 全部 36 项能力统一暴露在结构化 CLI（`--json`、`--dry-run`）、stdio MCP 服务器与 [`skills/gpro-hub/SKILL.md`](./skills/gpro-hub/SKILL.md) 中，均由同一份类型注册表（`AGENT_SURFACE_REGISTRY`）驱动。
+- **面向人类的观察优先界面** — 清爽克制的原生 macOS 应用与本地 Web 仪表盘，用于查看额度、邮件、日程、文件与链接；交互控件仅保留真正需要人工亲手操作的步骤（OAuth 授权、政策勾选、Chrome 跳转与 API Key 创建）。
+- **零密钥窥探的 3 分钟 AI 代配** — 自带免费 Google Cloud 桌面端 OAuth 客户端（免绑卡、无中转服务器、无需 CASA 审核）；繁琐的控制台表单可交给 AI 助理代填，登录、政策同意、下载 JSON 与盲导入（`0600`）始终掌握在你本人手中。
 
-## 为什么做 `gpro-hub`？
+---
 
-| 15 个散落的 Google 标签页 | 1 个本地指挥中心（`gpro-hub`） |
+## 核心功能
+
+| 领域 | 能力说明 |
 | --- | --- |
-| Gmail、日历、Meet、5 TB 网盘、文档、表格、幻灯片、待办、联系人分散各处 | 清晰 **Pro 雷达** + **36 个 MCP 工具**统一收拢收件箱、日程、会议、文件与联系人 |
-| 每次都要手动敲命令查 Antigravity 5h / 周额度与云端任务 | 实时 **Antigravity CLI** 双池额度、模型列表、守护状态与需确认的 `remote-run` |
-| 经常忘记 Google Flow 每日 50 积分，提示词四处丢失 | **Flow 每日打卡 + 本地热文件夹**（`prompts/`、`references/`、`outputs/`）+ 一键打开 Chrome |
-| 把 Gemini Deep Research 导出反复复制粘贴进 Gemini Notebook | **Docs → Gemini Notebook** 桥接，直达 Gemini Notebook Audio Overview 播客 |
-| 切换网页跟踪异步云端编程与模型额度 | 实时 **Antigravity 双池额度** + 智能选模建议 + 一键打开 Remote Agents（替代 2026-12-31 停用的 Jules） |
-| 脆弱的 Cookie 抓取和危险的自动发邮件脚本 | **100% 官方合规 API**，Gmail 仅草稿保护，CLI 写操作支持 `--dry-run` |
-| 上手前还要装 `gcloud`、`python`、`gws` | **纯 TypeScript 内核** + 5 秒即开即玩的 **Demo 演示模式** |
+| **Gmail（仅草稿）** | 搜索与读取邮件正文、创建回复草稿——有意不提供发信接口，确保每封邮件都由本人在 Gmail 审核后发出。 |
+| **Calendar 与 Meet** | 查看近期日程并创建事件，支持通过 Calendar `conferenceData`（`--meet`）附加会议链接，也支持独立调用 Meet REST v2 创建会议空间。 |
+| **Drive（5 TB）** | 查看 5 TB 存储配额明细、搜索文件，并一键初始化 4 个标准目录（`00_Inbox`、`01_DeepResearch`、`02_Flow_Media`、`03_Archives`）。 |
+| **Docs 文档** | 以清爽 Markdown 读取 Google 文档（适合导出 Gemini Deep Research 报告），并支持新建文档到指定云盘目录。 |
+| **Sheets 表格** | 创建电子表格、按 A1 区间读取数据，并支持以 CSV 或二维 JSON 数组写入（含 `--dry-run` 预览）。 |
+| **Slides 幻灯片** | 直接从 Markdown 大纲（`#` / `##` 标题与列表）生成演示文稿，并读取每页正文与演讲者备注。 |
+| **Tasks 待办** | 通过 CLI、MCP 或流水线列出、新增与勾选完成 Google 待办任务。 |
+| **Contacts 通讯录** | 只读搜索联系人，并列出未来 N 天（默认 30 天）即将到来的生日。 |
+| **Gemini Notebook（v1）** | 对接官方 `notebook.googleapis.com/v1` API，列出/新建知识库并导入网页、YouTube 或 Markdown 来源，随后一键打开 Chrome 生成播客音频。 |
+| **Antigravity** | 读取实时 5h 与周双池额度（`agy /usage`）、列出可用模型与配额池映射、检查 Remote Control 守护状态，并安全处理云端代理任务。 |
+| **Flow Studio** | 本地记录每日 50 积分打卡与连续天数，在 `~/.gpro-hub/flow-hotfolder/` 生成 Veo 3 Markdown 提示词包，并一键打开 Chrome Flow 页面。 |
+| **场景流水线** | 中英双语每日 AI Pro 早报、**Docs → Gemini Notebook** 深度研究桥接，以及基于双池余量的 Antigravity 选模建议。 |
 
----
+<details>
+<summary><b>美区与网页专属权益（10 个一键 Chrome 深链接）</b></summary>
 
-## Agent 优先能力总表（36 工具）
+Google AI Pro 订阅还包含以下暂未开放公开 API 的网页端权益，`gpro-hub` 在首页以 Chrome 直达卡片统一展示：
 
-由单一类型注册表（`packages/core/src/surfaceRegistry.ts`）统一驱动 Web「Agent 能力总表」、`SKILL.md`、CLI 与 MCP：
-
-| 能力 | CLI 命令 | MCP 工具 | 需人工步骤 |
+| 权益 | 分类 | 说明 | 链接 |
 | --- | --- | --- | --- |
-| Pro 雷达健康与额度总览 | `gpro-hub radar --json` | `gpro_radar` | — |
-| Antigravity 5h 与周额度池 | `gpro-hub usage --json` | `gpro_antigravity_usage` | — |
-| 列出可用 Antigravity 模型 | `gpro-hub antigravity models --json` | `gpro_antigravity_models` | — |
-| 检查 Remote Control 守护状态 | `gpro-hub antigravity remote-status --json` | `gpro_antigravity_remote_status` | — |
-| 派发 Antigravity 云端代理任务 | `gpro-hub antigravity remote-run --prompt-file <path> [--model <id>] [--timeout-s <n>]` | `gpro_antigravity_remote_run` | 在终端运行 agy --remote-agent 或打开 https://antigravity.google.com/ 手动提交，直至 agy 支持 print 模式 |
-| 搜索 Gmail 邮件（只读） | `gpro-hub gmail search [query] --json` | `gpro_gmail_search` | — |
-| 读取 Gmail 邮件正文 | `gpro-hub gmail read <id> --json` | `gpro_gmail_read` | — |
-| 创建 Gmail 草稿（永不发信） | `gpro-hub gmail draft --to <a> --subject <s> --body <b> [--dry-run]` | `gpro_gmail_create_draft` | 由本人在 Gmail 审核后发送 |
-| 列出近期日历日程 | `gpro-hub calendar list --days 7 --json` | `gpro_calendar_list` | — |
-| 创建日历日程（可选 --meet 附会议） | `gpro-hub calendar create --summary <t> --start <iso> --end <iso> [--meet] [--dry-run]` | `gpro_calendar_create` | — |
-| 创建独立 Google Meet 会议链接 | `gpro-hub meet create [--title <t>] [--dry-run]` | `gpro_meet_create` | 需重新授权 meetings.space.created 权限 |
-| 查看 Drive 5TB 存储配额 | `gpro-hub drive quota --json` | `gpro_drive_quota` | — |
-| 搜索 Google 云盘文件 | `gpro-hub drive search <query> --json` | `gpro_drive_search` | — |
-| 初始化 4 个标准云盘目录 | `gpro-hub drive init-folders [--dry-run]` | `gpro_drive_init_folders` | — |
-| 以 Markdown 读取 Google 文档 | `gpro-hub docs read <documentId> --json` | `gpro_docs_read` | — |
-| 新建 Google 文档 | `gpro-hub docs create --title <t> [--content <c>] [--dry-run]` | `gpro_docs_create` | — |
-| 读取 Google 表格区间 | `gpro-hub sheets read <spreadsheetId> --range <A1:C10> --json` | `gpro_sheets_read` | 需重新授权 spreadsheets 权限 |
-| 写入 Google 表格数据 | `gpro-hub sheets write <spreadsheetId> --range <A1:B2> --values-file <path\|csv> [--dry-run]` | `gpro_sheets_write` | 需重新授权 spreadsheets 权限 |
-| 新建 Google 电子表格 | `gpro-hub sheets create --title <t> [--dry-run]` | `gpro_sheets_create` | 需重新授权 spreadsheets 权限 |
-| 从 Markdown 大纲新建幻灯片 | `gpro-hub slides create --title <t> --outline-file <path> [--dry-run]` | `gpro_slides_create` | 需重新授权 presentations 权限 |
-| 读取 Google 幻灯片正文 | `gpro-hub slides read <presentationId> --json` | `gpro_slides_read` | 需重新授权 presentations 权限 |
-| 列出 Google 待办任务 | `gpro-hub tasks list --json` | `gpro_tasks_list` | — |
-| 新建 Google 待办任务 | `gpro-hub tasks add <title> [--dry-run]` | `gpro_tasks_create` | — |
-| 切换待办完成状态 | `gpro-hub tasks toggle <id> --completed [--dry-run]` | `gpro_tasks_toggle` | — |
-| 搜索 Google 通讯录（只读） | `gpro-hub people search <query> --json` | `gpro_people_search` | 若缺少 contacts.readonly 请重新授权 |
-| 列出近期联系人出生日期 | `gpro-hub people birthdays --days 30 --json` | `gpro_people_birthdays` | 若缺少 contacts.readonly 请重新授权 |
-| 列出 Gemini Notebook 知识库（v1） | `gpro-hub notebook list --json` | `gpro_notebook_list` | — |
-| 新建 Gemini Notebook 知识库 | `gpro-hub notebook create --title <t> [--dry-run]` | `gpro_notebook_create` | — |
-| 添加网页或 YouTube 到知识库 | `gpro-hub notebook add-url <id> <url> [--dry-run]` | `gpro_notebook_add_url` | 去 Chrome 生成播客音频 |
-| 添加文字或 Markdown 到知识库 | `gpro-hub notebook add-text <id> --title <t> --content <c> [--dry-run]` | `gpro_notebook_add_text` | 去 Chrome 生成播客音频 |
-| 查看 Flow 每日 50 积分状态 | `gpro-hub flow status --json` | `gpro_flow_status` | — |
-| 记录本地 Flow 每日打卡 | `gpro-hub flow checkin [--note <n>] [--dry-run]` | `gpro_flow_checkin` | 在 Chrome Flow 页面生成视频 |
-| 生成 Veo 3 提示词包到本地热目录 | `gpro-hub flow pack --title <t> --prompt <p> [--ratio 16:9] [--dry-run]` | `gpro_flow_create_pack` | 复制提示词到 Chrome Flow 生成 |
-| 生成今日 AI Pro 早报 | `gpro-hub scenario morning-brief --lang en\|zh --json` | `gpro_scenario_morning_brief` | — |
-| Google 文档桥接至 Gemini Notebook | `gpro-hub scenario deep-research --doc <documentId> [--notebook <id>] [--dry-run]` | `gpro_scenario_deep_research_to_notebook` | 去 Chrome 生成播客音频 |
-| 按实时双池额度生成选模建议 | `gpro-hub scenario quota-plan --lang en\|zh --json` | `gpro_scenario_quota_plan` | — |
+| **Playground 实验场** | 创意 | Google Labs 创意实验空间（美区） | [playground.google](https://playground.google) |
+| **Dreambeans** | 创意 | 个性化每日 AI 灵感卡片（美区） | [labs.google](https://labs.google) |
+| **Google Earth 中的 Gemini** | 浏览器 | 在 Google Earth 网页端进行地理空间问答（美区） | [earth.google.com](https://earth.google.com/web/) |
+| **Chrome Auto browse** | 浏览器 | Chrome 144+ 多步自动浏览代理（美区） | [chrome/ai-innovations](https://www.google.com/chrome/ai-innovations/) |
+| **Google AI Studio** | 开发者 | 模型调试台与人工管理的 Gemini API Key | [aistudio.google.com](https://aistudio.google.com) |
+| **Google Colab** | 开发者 | 云端 Jupyter GPU 笔记本（每月 200 CCU 算力） | [colab.research.google.com](https://colab.research.google.com) |
+| **Google Vids** | 创意 | AI 视频脚本与演示剪辑工具 | [vids.google.com](https://vids.google.com) |
+| **Flow Music（Plus）** | 创意 | 每月 10,000 积分（约 2,000 首）与商业授权 | [flowmusic.app](https://flowmusic.app) |
+| **Google AI 积分中心** | 积分 | 跨创作工具通用的月度 AI 积分余额与充值记录 | [one.google.com/ai/credits](https://one.google.com/ai/credits) |
+| **Google 开发者计划** | 开发者 | 会员福利、学习额度与云/Gemini 生态资源 | [developers.google.com/program](https://developers.google.com/program) |
 
-> 说明：在 `agy <= 1.6.5` 上，`antigravity remote-run` / `gpro_antigravity_remote_run` 因官方暂不支持 `--remote-agent` 搭配 `--print`，会返回 `status: "unsupported"`，附带脱敏后的 `promptFile`、手动命令 `agy --remote-agent --model <id>` 与 `https://antigravity.google.com/` 链接。
+</details>
 
 ---
 
-## 美区与网页专属权益（Chrome 直达）
+## 快速开始
 
-美区 Google AI Pro 账号包含以下网页端与实验权益，在首页作为一键 Chrome 跳转卡片展示：
+> **环境要求：** Node.js `>= 20` 与 pnpm `>= 10`。仅在构建原生 macOS Tauri 2 桌面应用时需要 Rust 与 Xcode Command Line Tools。
 
-- **Playground 实验场**（`https://playground.google`）— Google Labs 创意实验空间
-- **Dreambeans**（`https://labs.google`）— 个性化每日 AI 灵感卡片
-- **Google Earth 中的 Gemini**（`https://earth.google.com/web/`）— 地理空间问答洞察
-- **Chrome Auto browse 自动浏览**（`https://www.google.com/chrome/ai-innovations/`）— Chrome 144+ 多步自动浏览
-- **Google AI Studio**（`https://aistudio.google.com`）— 调试台与人工创建的 API 密钥
-- **Google Colab**（`https://colab.research.google.com`）— 每月 200 CCU 算力额度
-- **Google Vids**（`https://vids.google.com`）— AI 视频脚本与演示剪辑
-- **Flow Music Plus**（`https://flowmusic.app`）— 每月 10,000 积分（约 2,000 首）与商业授权
-- **Google AI 积分中心**（`https://one.google.com/ai/credits`）— 统一查看与管理月度积分
-- **Google 开发者计划**（`https://developers.google.com/program`）— 会员福利与云/Gemini 生态资源
-
----
-
-## 5 秒体验 Demo 模式
+### (a) 5 秒启动 Demo 演示模式
 
 ```bash
+git clone https://github.com/Kaiji-Z/gpro-hub.git
+cd gpro-hub
 pnpm install
 pnpm start:demo
 ```
 
-或者分别启动各个形态：
+也可以直接用 CLI 体验内置演示数据（无需 Google 账号）：
 
 ```bash
-pnpm build
-node packages/cli/dist/cli.js web --demo
-pnpm build:desktop
-open apps/desktop/src-tauri/target/release/bundle/macos/gpro-hub.app
 node packages/cli/dist/cli.js radar --demo --json
 node packages/cli/dist/cli.js scenario morning-brief --demo --lang zh
+node packages/cli/dist/cli.js gmail draft --demo --to you@example.com --subject "你好" --body "草稿预览" --dry-run
 ```
 
----
+### (b) 3 分钟连接你的真实 Google 账号
 
-## 接入 Agent（Orca · Claude Code · Cursor · Antigravity）
+全程无需绑卡、无需开通结算，所有凭据仅保存在 `~/.gpro-hub/`。
+
+1. **创建免费 Google Cloud 项目**：打开 [console.cloud.google.com/projectcreate](https://console.cloud.google.com/projectcreate)，项目名称填 `gpro-hub`（生成形如 `your-project-123456` 的项目 ID），跳过免费试用或结算弹窗。
+2. **一键开启 API**：通过 [enableflow 批量开启链接](https://console.cloud.google.com/apis/enableflow?apiid=gmail.googleapis.com,calendar-json.googleapis.com,drive.googleapis.com,docs.googleapis.com,sheets.googleapis.com,slides.googleapis.com,tasks.googleapis.com,people.googleapis.com,meet.googleapis.com) 启用 9 个核心 API，再按需启用 [`notebook.googleapis.com`](https://console.cloud.google.com/apis/enableflow?apiid=notebook.googleapis.com)。
+3. **配置 OAuth 同意屏幕**：在 [Google Auth Overview](https://console.cloud.google.com/auth/overview) 选择 **外部 / External**，填入应用名 `gpro-hub` 与本人邮箱并亲手勾选用户数据政策；随后在 [Audience](https://console.cloud.google.com/auth/audience) 点击 **发布应用 / Publish app**（避免测试模式 7 天过期），或在 **Test users** 中添加自己的 Gmail。
+4. **创建桌面端客户端并下载 JSON**：前往 [Create Client](https://console.cloud.google.com/auth/clients/create) 选择 **桌面应用 / Desktop app**，点击 **Download JSON → OK** 保存到 `~/Downloads`。
+5. **盲导入凭证**（避免任何 AI 读取原始密钥内容）：
+
+   ```bash
+   node packages/cli/dist/cli.js setup import-downloads --json
+   ```
+
+   该命令会把 `~/Downloads` 中最新的 `client_secret*.json` 移入 `~/.gpro-hub/`（`0600`），删除下载目录副本，并仅输出脱敏元数据。
+6. **在 Chrome 完成授权**：打开应用内「3 分钟连接向导」发起本地 `127.0.0.1` 回环授权（启用 PKCE `S256` 与 CSRF `state` 校验）。
+
+<details>
+<summary><b>零密钥窥探 AI 代配提示词（可直接复制）</b></summary>
+
+```text
+请帮我用零密钥窥探方式安全配置 gpro-hub（严格遵守隐私边界）：
+1. 若浏览器登录态失效，请停下来让我亲手原生登录 Google；不要索要或记录密码。
+2. 创建免费 Google Cloud 项目 gpro-hub（跳过结算/试用提示），用 enableflow 一次性开启 9 个核心 API（gmail, calendar-json, drive, docs, sheets, slides, tasks, people, meet）以及免费的 notebook.googleapis.com。
+3. 填写 OAuth 同意屏幕前 3 步，到「我同意 Google API 服务：用户数据政策」复选框时停下来由我本人勾选；若发布应用要求品牌链接，改为在 Audience -> Test users 添加我自己的 Gmail。
+4. 创建「桌面应用 / Desktop app」客户端（如出现 AI-powered agent 勾选框请勾选）。切勿截图或读取弹窗里的 client_secret！停下来让我亲手点「Download JSON -> OK」。
+5. 我下载完成后，请运行 `gpro-hub setup import-downloads --json` 盲导入并清理下载目录，再调用本地授权接口帮我打开 Chrome 同意页，停在最终「允许 / Allow」按钮前由我本人确认。
+```
+
+</details>
+
+### (c) 构建 macOS 桌面应用（Tauri 2）
+
+```bash
+pnpm build:desktop
+open apps/desktop/src-tauri/target/release/bundle/macos/gpro-hub.app
+```
+
+### (d) 接入 Claude Code / Cursor / OpenCode / Antigravity MCP
+
+将以下配置加入客户端的 MCP 配置中（把 `~/path/to/gpro-hub` 替换为实际克隆目录；连接真实账号后去掉 `"--demo"`）：
 
 ```json
 {
   "mcpServers": {
     "gpro-hub": {
       "command": "node",
-      "args": ["/path/to/gpro-hub/packages/cli/dist/cli.js", "mcp", "--demo"]
+      "args": ["~/path/to/gpro-hub/packages/cli/dist/cli.js", "mcp", "--demo"]
     }
   }
 }
 ```
 
-配置好 `~/.gpro-hub/` 真实凭据后去掉 `--demo` 即可切至实时模式。通用 Agent Skill 文件位于 [`skills/gpro-hub/SKILL.md`](./skills/gpro-hub/SKILL.md)。
+配合 [`skills/gpro-hub/SKILL.md`](./skills/gpro-hub/SKILL.md) 使用，可让 Agent 自动遵守 Gmail 仅草稿规则、`--dry-run` 预览、确认门禁与 `needs_reauth` 引导流程。
 
 ---
 
-## 本地优先安全与零 CASA 机制
+## Agent 能力总表（36 工具）
 
-- **自带桌面 OAuth 客户端**：只需在自己的 Google Cloud 项目下载桌面端 `client_secret.json`，令牌永不经过第三方服务器，无需 CASA 安全审核。
-- **严格权限控制**：`~/.gpro-hub/` 强制 `0700` 目录权限，所有凭据 JSON 均以 `0600` 原子写入，状态接口与日志严禁回显明文密钥。
-- **自动识别系统代理**：自动读取 macOS 系统代理（`scutil --proxy`）及 `GPRO_HUB_PROXY` / `HTTPS_PROXY` / `HTTP_PROXY`（强制绕过 `127.0.0.1,localhost,::1` 回环地址），内置 20 秒超时保护。
-- **零密钥窥探 Agent 代配**：支持 `gpro-hub setup import-downloads --json` 或向导一键盲导入——自动搬运 `~/Downloads` 最新 `client_secret*.json` 到 `~/.gpro-hub/`（`0600`）并删除下载副本，仅返回脱敏信息。
-- **仅监听回环地址**：本地 API 严格绑定 `127.0.0.1`（Tauri 桌面应用中使用动态空闲端口 `0`）；OAuth 回调启用 CSRF `state` 与 `S256` PKCE。
-- **Gmail 仅草稿安全护栏**：内核与 API 有意**不提供**直接发信接口，所有回复统一保存至草稿箱等待人工确认发送。
-- **无非官方爬虫**：Flow、Deep Research 网页端、Gemini Notebook Audio Overview 与美区实验室网页应用统一采用热文件夹、Drive Docs 桥接与系统浏览器深链接。
+本表由 [`packages/core/src/surfaceRegistry.ts`](./packages/core/src/surfaceRegistry.ts) 中的 `AGENT_SURFACE_REGISTRY` 自动生成（修改注册表后运行 `pnpm gen:readme`）。
 
-## 开源协议
+> **说明：** 在 `agy <= 1.6.5` 上，`antigravity remote-run` / `gpro_antigravity_remote_run` 因官方 `--remote-agent` 暂不支持 `--print`，会返回 `status: "unsupported"`，附带脱敏后的 `promptFile`、手动命令（`agy --remote-agent --model <id>`）与 `https://antigravity.google.com/` 网页入口。
 
-[MIT](./LICENSE)
+<details>
+<summary><b>展开按领域分组的全部 36 项能力</b></summary>
+
+<!-- surface:start -->
+| 领域 | 能力 | CLI 命令 | MCP 工具 | 需人工步骤 |
+| --- | --- | --- | --- | --- |
+| **核心 / 雷达** | Pro 雷达健康与额度总览 | `gpro-hub radar --json` | `gpro_radar` | — |
+| **Antigravity** | Antigravity 5h 与周额度池 | `gpro-hub usage --json` | `gpro_antigravity_usage` | — |
+|  | 列出可用 Antigravity 模型 | `gpro-hub antigravity models --json` | `gpro_antigravity_models` | — |
+|  | 检查 Remote Control 守护状态 | `gpro-hub antigravity remote-status --json` | `gpro_antigravity_remote_status` | — |
+|  | 派发 Antigravity 云端代理任务 | `gpro-hub antigravity remote-run --prompt-file <path> [--model <id>] [--timeout-s <n>]` | `gpro_antigravity_remote_run` | 在终端运行 agy --remote-agent 或打开 https://antigravity.google.com/ 手动提交，直至 agy 支持 print 模式 |
+| **Gmail（仅草稿）** | 搜索 Gmail 邮件（只读） | `gpro-hub gmail search [query] --json` | `gpro_gmail_search` | — |
+|  | 读取 Gmail 邮件正文 | `gpro-hub gmail read <id> --json` | `gpro_gmail_read` | — |
+|  | 创建 Gmail 草稿（永不发信） | `gpro-hub gmail draft --to <a> --subject <s> --body <b> [--dry-run]` | `gpro_gmail_create_draft` | 由本人在 Gmail 审核后发送 |
+| **日历** | 列出近期日历日程 | `gpro-hub calendar list --days 7 --json` | `gpro_calendar_list` | — |
+|  | 创建日历日程（可选 --meet 附会议） | `gpro-hub calendar create --summary <t> --start <iso> --end <iso> [--meet] [--dry-run]` | `gpro_calendar_create` | — |
+| **Meet 会议** | 创建独立 Google Meet 会议链接 | `gpro-hub meet create [--title <t>] [--dry-run]` | `gpro_meet_create` | 需重新授权 meetings.space.created 权限 |
+| **Drive（5 TB）** | 查看 Drive 5TB 存储配额 | `gpro-hub drive quota --json` | `gpro_drive_quota` | — |
+|  | 搜索 Google 云盘文件 | `gpro-hub drive search <query> --json` | `gpro_drive_search` | — |
+|  | 初始化 4 个标准云盘目录 | `gpro-hub drive init-folders [--dry-run]` | `gpro_drive_init_folders` | — |
+| **Docs 文档** | 以 Markdown 读取 Google 文档 | `gpro-hub docs read <documentId> --json` | `gpro_docs_read` | — |
+|  | 新建 Google 文档 | `gpro-hub docs create --title <t> [--content <c>] [--dry-run]` | `gpro_docs_create` | — |
+| **Sheets 表格** | 读取 Google 表格区间 | `gpro-hub sheets read <spreadsheetId> --range <A1:C10> --json` | `gpro_sheets_read` | 需重新授权 spreadsheets 权限 |
+|  | 写入 Google 表格数据 | `gpro-hub sheets write <spreadsheetId> --range <A1:B2> --values-file <path\|csv> [--dry-run]` | `gpro_sheets_write` | 需重新授权 spreadsheets 权限 |
+|  | 新建 Google 电子表格 | `gpro-hub sheets create --title <t> [--dry-run]` | `gpro_sheets_create` | 需重新授权 spreadsheets 权限 |
+| **Slides 幻灯片** | 从 Markdown 大纲新建幻灯片 | `gpro-hub slides create --title <t> --outline-file <path> [--dry-run]` | `gpro_slides_create` | 需重新授权 presentations 权限 |
+|  | 读取 Google 幻灯片正文 | `gpro-hub slides read <presentationId> --json` | `gpro_slides_read` | 需重新授权 presentations 权限 |
+| **Tasks 待办** | 列出 Google 待办任务 | `gpro-hub tasks list --json` | `gpro_tasks_list` | — |
+|  | 新建 Google 待办任务 | `gpro-hub tasks add <title> [--dry-run]` | `gpro_tasks_create` | — |
+|  | 切换待办完成状态 | `gpro-hub tasks toggle <id> --completed [--dry-run]` | `gpro_tasks_toggle` | — |
+| **通讯录** | 搜索 Google 通讯录（只读） | `gpro-hub people search <query> --json` | `gpro_people_search` | 若缺少 contacts.readonly 请重新授权 |
+|  | 列出近期联系人出生日期 | `gpro-hub people birthdays --days 30 --json` | `gpro_people_birthdays` | 若缺少 contacts.readonly 请重新授权 |
+| **Gemini Notebook** | 列出 Gemini Notebook 知识库（v1） | `gpro-hub notebook list --json` | `gpro_notebook_list` | — |
+|  | 新建 Gemini Notebook 知识库 | `gpro-hub notebook create --title <t> [--dry-run]` | `gpro_notebook_create` | — |
+|  | 添加网页或 YouTube 到知识库 | `gpro-hub notebook add-url <id> <url> [--dry-run]` | `gpro_notebook_add_url` | 去 Chrome 生成播客音频 |
+|  | 添加文字或 Markdown 到知识库 | `gpro-hub notebook add-text <id> --title <t> --content <c> [--dry-run]` | `gpro_notebook_add_text` | 去 Chrome 生成播客音频 |
+| **Flow 创意工坊** | 查看 Flow 每日 50 积分状态 | `gpro-hub flow status --json` | `gpro_flow_status` | — |
+|  | 记录本地 Flow 每日打卡 | `gpro-hub flow checkin [--note <n>] [--dry-run]` | `gpro_flow_checkin` | 在 Chrome Flow 页面生成视频 |
+|  | 生成 Veo 3 提示词包到本地热目录 | `gpro-hub flow pack --title <t> --prompt <p> [--ratio 16:9] [--dry-run]` | `gpro_flow_create_pack` | 复制提示词到 Chrome Flow 生成 |
+| **场景流水线** | 生成今日 AI Pro 早报 | `gpro-hub scenario morning-brief --lang en\|zh --json` | `gpro_scenario_morning_brief` | — |
+|  | Google 文档桥接至 Gemini Notebook | `gpro-hub scenario deep-research --doc <documentId> [--notebook <id>] [--dry-run]` | `gpro_scenario_deep_research_to_notebook` | 去 Chrome 生成播客音频 |
+|  | 按实时双池额度生成选模建议 | `gpro-hub scenario quota-plan --lang en\|zh --json` | `gpro_scenario_quota_plan` | — |
+<!-- surface:end -->
+
+</details>
+
+---
+
+## 安全与隐私
+
+- **本地保险箱权限** — `~/.gpro-hub/` 强制 `0700`；`config.json`、`client_secret.json`、`tokens.json`、`flow_state.json` 均以 `0600` 原子写入。状态接口与日志严禁回显明文密钥。
+- **零 CASA 与回环 OAuth** — 使用你自己的桌面端 OAuth 客户端（`installed`），令牌永不经过第三方服务器。本地 HTTP API 仅监听 `127.0.0.1`，OAuth 回调启用 CSRF `state` 与 `S256` PKCE。
+- **Gmail 严格仅草稿** — 代码库有意不提供任何发信方法、CLI 命令、HTTP 路由或 MCP 工具。
+- **写操作可预览与确认门禁** — 变更类 CLI / MCP 能力均支持 `--dry-run` / `dryRun: true`；`gpro_antigravity_remote_run` 需显式传入 `confirm: true` 并在执行前汇报所消耗的额度池（详见 [`skills/gpro-hub/SKILL.md`](./skills/gpro-hub/SKILL.md)）。
+- **无浏览器爬虫、无遥测** — 对无公开 API 的产品（Flow、Deep Research 网页端、Notebook Audio Overview、美区实验室应用）统一使用本地热文件夹、Docs 桥接与浏览器深链接，零统计上报。
+- **自动识别系统代理与回环绕过** — 自动读取 macOS `scutil --proxy` 及 `GPRO_HUB_PROXY` / `HTTPS_PROXY` / `HTTP_PROXY`，强制绕过 `127.0.0.1,localhost,::1`，内置 20 秒超时保护。
+
+| AI Agent 可以做的事 | 必须由人类亲自完成的事 |
+| --- | --- |
+| 读取额度、邮件、日历、Drive、Docs、Sheets、Slides、Tasks、通讯录与知识库 | 原生登录 Google 账号（永不索要密码） |
+| 创建 Gmail 草稿、日程、文档、表格、幻灯片、待办与 Flow 提示词包（支持 `--dry-run`） | 在 Gmail 中审核并发送草稿 |
+| 执行 `gpro-hub setup import-downloads --json` 盲导入凭证 | 勾选用户数据政策、点击 **Download JSON → OK** 与最终 **允许 / Allow** |
+| 将 Google Docs 桥接进 Gemini Notebook，准备 `promptFile` / `manualCommand` | 在网页端生成播客音频、在 Flow 领取/生成视频、在 AI Studio 创建 API Key |
+
+---
+
+## 架构总览
+
+```mermaid
+flowchart LR
+    subgraph Clients["Unified Surfaces"]
+        Desktop["macOS Desktop App (Tauri 2 + Rust)"]
+        Web["Observe-First Web UI (React 19 + Tailwind v4)"]
+        CLI["CLI (gpro-hub)"]
+        MCP["MCP Server (stdio, 36 tools)"]
+    end
+
+    subgraph Local["127.0.0.1 Local Runtime"]
+        Server["@gpro-hub/server (Hono, 127.0.0.1)"]
+        Core["@gpro-hub/core (Pure TS Services + Surface Registry)"]
+        Vault["~/.gpro-hub/ (0700 dir, 0600 JSON secrets)"]
+        Hotfolder["~/.gpro-hub/flow-hotfolder/"]
+    end
+
+    subgraph Official["Official APIs & Safe Bridges"]
+        Google["Gmail (Draft-Only) · Calendar · Meet · Drive · Docs · Sheets · Slides · Tasks · People"]
+        Notebook["Gemini Notebook API (v1)"]
+        Agy["Local agy CLI (/usage, models, remote-control, --remote-agent)"]
+        Chrome["Chrome Deep Links (Flow · Gemini Notebook · Deep Research · Remote Agents · US Labs)"]
+    end
+
+    Desktop --> Server
+    Web --> Server
+    CLI --> Core
+    MCP --> Core
+    Server --> Core
+    Core --> Vault
+    Core --> Hotfolder
+    Core --> Google
+    Core --> Notebook
+    Core --> Agy
+    Desktop -.-> Chrome
+```
+
+### 仓库结构
+
+- [`packages/core`](./packages/core) — `@gpro-hub/core`：本地保险箱（`0700`/`0600`）、OAuth PKCE 与 `needs_reauth` 检测、代理探测、官方 Google API 与 Gemini Notebook `v1` 客户端、`agy` 集成、`AGENT_SURFACE_REGISTRY`、Flow 热文件夹、Demo 模式与流水线编排。
+- [`packages/server`](./packages/server) — `@gpro-hub/server`：严格绑定 `127.0.0.1` 的 Hono HTTP API、静态前端托管与 Tauri 边车就绪握手。
+- [`packages/cli`](./packages/cli) — `@gpro-hub/cli`：`gpro-hub` CLI（`--demo`、`--json`、`--dry-run`）与 36 工具 stdio MCP 服务器。
+- [`apps/web`](./apps/web) — `@gpro-hub/web`：React 19 + Tailwind v4 观察优先双语工作台。
+- [`apps/desktop`](./apps/desktop) — `@gpro-hub/desktop`：原生 Tauri 2（Rust）macOS `.app`，通过 `esbuild` 打包独立服务端边车。
+- [`skills/gpro-hub/SKILL.md`](./skills/gpro-hub/SKILL.md) — 通用 Agent Skill 与安全协议。
+- [`PRODUCT.md`](./PRODUCT.md) · [`DESIGN.md`](./DESIGN.md) · [`docs/ui-control-inventory.md`](./docs/ui-control-inventory.md) — 产品定位、设计规范与界面控件清单。
+
+---
+
+## 路线图
+
+- [x] **v0.1.4** — 36 工具统一 CLI / MCP / `SKILL.md` 注册表、观察优先双语界面、Sheets / Slides / 通讯录 / Meet API、Gemini Notebook v1、Antigravity 额度与模型列表、零密钥盲导入、演示截图与 CI。
+- [ ] 待上游 `agy` 支持 print 模式后，原生打通 `agy --remote-agent --print` 调用。
+- [ ] 签名与公证的 macOS `.dmg` 安装包及 Homebrew Tap。
+- [ ] 跨平台桌面打包（Windows 与 Linux）。
+- [ ] 多账号本地保险箱配置（`--profile`）。
+
+---
+
+## 常见问题（FAQ）
+
+<details>
+<summary><b>为什么测试模式下 Google OAuth 令牌每 7 天会过期？</b></summary>
+
+当「外部 / External」OAuth 同意屏幕停留在 **Testing** 状态时，Google 会默认让 refresh token 在 7 天后失效。在 [Audience](https://console.cloud.google.com/auth/audience) 点击 **发布应用 / Publish app → Confirm** 即可让个人桌面端令牌持续自动续期；若发布时要求填写品牌链接，可继续把自己的 Gmail 放在 **Test users** 中并在到期时重新授权。
+
+</details>
+
+<details>
+<summary><b>为什么不需要 Gemini API Key？</b></summary>
+
+`gpro-hub` 使用你自己的桌面端 OAuth 令牌直连官方 Google Workspace 与 Gemini Notebook `v1` API，并通过本机 `agy` CLI 读取 Antigravity 额度与模型列表。只有当你需要在外部脚本中单独调用 Gemini Developer API 时，才需要前往 Google AI Studio 创建 API Key。
+
+</details>
+
+<details>
+<summary><b>不抓 Cookie 的前提下，Google Flow 每日 50 积分怎么用？</b></summary>
+
+Google Flow 目前没有公开 API 来领取积分或提交视频渲染。`gpro-hub` 不做脆弱的浏览器爬虫，而是通过本地打卡记录连续天数、在 `~/.gpro-hub/flow-hotfolder/prompts/` 生成可直接复制的 Veo 3 提示词包，并提供一键打开 Chrome Flow 页面的快捷入口。
+
+</details>
+
+<details>
+<summary><b>为什么 <code>antigravity remote-run</code> 当前会返回 <code>status: "unsupported"</code>？</b></summary>
+
+在 `agy <= 1.6.5` 版本中，官方 `agy` CLI 暂不支持把 `--remote-agent` 与 `--print` 组合使用。与其用脆弱的 PTY 去模拟交互式终端，`gpro-hub` 选择返回结构化的 `status: "unsupported"` 结果，附带脱敏 `promptFile`、可直接执行的 `manualCommand`（`agy --remote-agent --model <id>`）与 `https://antigravity.google.com/` 网页入口，方便人类接力提交。
+
+</details>
+
+---
+
+## 参与贡献
+
+欢迎提交 PR 或反馈问题——请参阅 [`CONTRIBUTING.md`](./CONTRIBUTING.md) 了解开发环境配置、必跑检查（`pnpm build`、`pnpm typecheck`、`pnpm test`、`pnpm gen:readme`）、提交规范与安全漏洞上报方式。
+
+---
+
+## 开源协议与免责声明
+
+本项目基于 [MIT 协议](./LICENSE) 开源。
+
+> **免责声明：** Google、Google AI Pro、Gemini、NotebookLM、Google Flow、Antigravity、Gmail、Google Calendar、Google Meet、Google Drive、Google Docs、Google Sheets、Google Slides、Google Tasks 与 Google Contacts 均为 Google LLC 的商标。`gpro-hub` 是独立的开源项目，与 Google LLC 不存在任何隶属、背书或赞助关系。
