@@ -66,6 +66,8 @@ git tag v0.1.5 && git push origin v0.1.5
 
 Before tagging, keep the version in sync in `package.json`, `apps/desktop/package.json`, `apps/desktop/src-tauri/tauri.conf.json`, `apps/desktop/src-tauri/Cargo.toml`, `apps/web/src/lib/bridge.ts`, and `packages/cli/src/cli.ts`. To reproduce a release build locally, run `pnpm --filter @gpro-hub/desktop build:release`. macOS signing and notarization are optional and activate when the `APPLE_*` secrets described in the workflow are set; otherwise installers are ad-hoc signed.
 
+The release is published only after every platform's build succeeds. If a job fails with "The job was not acquired by Runner of type hosted" (GitHub runner capacity), rerun it with `gh run rerun <run-id> --failed`; the installers that already uploaded stay attached to the draft.
+
 ## Security Reporting
 
 Please do **not** open a public issue for security vulnerabilities. Report them privately via [GitHub Security Advisories](https://github.com/Kaiji-Z/gpro-hub/security/advisories/new) with reproduction steps and impact details.

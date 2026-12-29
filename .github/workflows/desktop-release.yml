@@ -241,7 +241,8 @@ jobs:
           script: |
             const { owner, repo } = context.repo;
             const releaseId = Number('${{ needs.prepare-release.outputs.release_id }}');
-            const assets = (await github.paginate(github.rest.repos.listReleaseAssets, { owner, repo, release_id: releaseId })).data.map((a) => a.name);
+            // github.paginate resolves to the items array itself (no `.data` wrapper).
+            const assets = (await github.paginate(github.rest.repos.listReleaseAssets, { owner, repo, release_id: releaseId })).map((a) => a.name);
             const installers = assets.filter((n) => /\.(dmg|AppImage|deb|exe|msi)$/i.test(n));
             if (installers.length < 4) throw new Error(`Expected installers for every platform, found: ${assets.join(', ')}`);
             await github.rest.repos.updateRelease({ owner, repo, release_id: releaseId, draft: false, prerelease: false });

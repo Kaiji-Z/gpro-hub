@@ -45,6 +45,7 @@ The tool count `36` is hardcoded and must be bumped by hand in: `packages/cli/te
 ## Releases
 
 - Push a `v*` tag → `.github/workflows/desktop-release.yml` builds macOS arm64 + x64 (`.dmg`), Windows x64 (NSIS `.exe`, per-user), Linux x64 (`.AppImage` + `.deb`) on native runners, each bundling the Node 22 runtime. Installers + `SHA256SUMS-<label>.txt` go to a draft release that a final job publishes only after every platform succeeds. `workflow_dispatch` produces the same artifacts without a release.
+- GitHub's macOS runner pool is often at capacity and a job can fail with "The job was not acquired by Runner of type hosted even after multiple attempts" without running a single step. That is not a build failure: wait for the run to finish and run `gh run rerun <run-id> --failed` — already-uploaded assets stay on the draft and the release publishes once the rerun succeeds. Never publish the draft by hand while a platform is missing.
 - Version must be bumped in lockstep: root `package.json`, `apps/desktop/package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` (and `Cargo.lock` via `cargo check`), `apps/web/src/lib/bridge.ts` web fallback, `packages/cli/src/cli.ts` `.version()`, and the README badges/roadmap in both languages.
 - macOS signing/notarization only happens when the `APPLE_*` secrets exist; otherwise builds are ad-hoc signed (`-`) so Apple Silicon binaries still launch. Windows installers are unsigned.
 
