@@ -1,6 +1,6 @@
 {
   "name": "gpro-hub",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "type": "module",
   "description": "Local-first Google AI Pro desktop workbench, observe-first web UI, CLI, and 36-tool MCP server — bring your own Desktop OAuth client, zero vendor servers.",
@@ -26,7 +26,9 @@
     "gemini",
     "antigravity",
     "cli",
-    "macos"
+    "macos",
+    "windows",
+    "linux"
   ],
   "scripts": {
     "build": "pnpm --filter @gpro-hub/core build && pnpm --filter @gpro-hub/server build && pnpm --filter @gpro-hub/cli build && pnpm --filter @gpro-hub/web build",

@@ -6,11 +6,11 @@
 
 **One local-first workbench and 36-tool MCP server for every Google AI Pro perk.**
 
-Native macOS desktop app, observe-first web UI, structured CLI, and stdio MCP server — bring your own Desktop OAuth client, zero vendor servers, zero CASA audits.
+Native desktop app for macOS, Windows, and Linux, observe-first web UI, structured CLI, and stdio MCP server — bring your own Desktop OAuth client, zero vendor servers, zero CASA audits.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 [![Node >= 20](https://img.shields.io/badge/node-%3E%3D20-339933.svg)](./package.json)
-[![Version 0.1.4](https://img.shields.io/badge/version-0.1.4-111318.svg)](./package.json)
+[![Version 0.1.5](https://img.shields.io/badge/version-0.1.5-111318.svg)](./package.json)
 [![CI](https://github.com/Kaiji-Z/gpro-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/Kaiji-Z/gpro-hub/actions/workflows/ci.yml)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-10B981.svg)](./CONTRIBUTING.md)
 
@@ -54,7 +54,7 @@ Native macOS desktop app, observe-first web UI, structured CLI, and stdio MCP se
 ## Why `gpro-hub`?
 
 - **Built for agents first** — All 36 capabilities are exposed through a structured CLI (`--json`, `--dry-run`), a stdio MCP server, and [`skills/gpro-hub/SKILL.md`](./skills/gpro-hub/SKILL.md), all generated from one typed registry (`AGENT_SURFACE_REGISTRY`).
-- **Observe-first UI for humans** — A calm native macOS app and local web dashboard for watching quotas, inbox, schedule, files, and links. Interactive controls appear only for steps that genuinely require a human (OAuth consent, policy checkboxes, Chrome handoffs, and API key creation).
+- **Observe-first UI for humans** — A calm native desktop app and local web dashboard for watching quotas, inbox, schedule, files, and links. Interactive controls appear only for steps that genuinely require a human (OAuth consent, policy checkboxes, Chrome handoffs, and API key creation).
 - **Zero-secret 3-minute setup with an AI agent** — Bring your own free Google Cloud Desktop OAuth client (no credit card, no vendor relay, no CASA audit). Let an AI agent fill the repetitive Console forms while you personally handle sign-in, policy consent, JSON download, and blind import (`0600`).
 
 ---
@@ -100,7 +100,7 @@ Google AI Pro accounts include web-only benefits without public APIs. `gpro-hub`
 
 ## Quick Start
 
-> **Prerequisites:** Node.js `>= 20` and pnpm `>= 10`. Rust and Xcode Command Line Tools are only needed to build the native macOS Tauri 2 app.
+> **Prerequisites:** Node.js `>= 20` and pnpm `>= 10` for the CLI, MCP server, and web UI. Desktop installers need nothing else — they bundle their own Node.js runtime. Rust and platform SDKs are only needed to build the desktop app from source.
 
 ### (a) Run the CLI & web UI in Demo Mode (5 seconds)
 
@@ -150,12 +150,27 @@ Please safely configure gpro-hub using the zero-secret agent protocol:
 
 </details>
 
-### (c) Build the macOS desktop app (Tauri 2)
+### (c) Install the desktop app (macOS · Windows · Linux)
+
+Every [GitHub Release](https://github.com/Kaiji-Z/gpro-hub/releases) attaches installers for all platforms, each bundling its own Node.js runtime and the local sidecar server — no Node.js or extra setup required:
+
+| Platform | Installer | Notes |
+| --- | --- | --- |
+| macOS Apple Silicon | `gpro-hub_<ver>_aarch64.dmg` | Unsigned/ad-hoc signed: on first launch right-click the app → **Open** (or run `xattr -d com.apple.quarantine /Applications/gpro-hub.app`). |
+| macOS Intel | `gpro-hub_<ver>_x64.dmg` | Same as above. |
+| Windows x64 | `gpro-hub_<ver>_x64-setup.exe` | Per-user NSIS installer (no admin). SmartScreen may warn until the binary is code-signed. |
+| Linux x64 | `gpro-hub_<ver>_amd64.AppImage` · `.deb` | AppImage needs webkit2gtk 4.1 (`libwebkit2gtk-4.1-0` on Debian/Ubuntu, `webkit2gtk4.1` on Fedora). |
+
+`SHA256SUMS-<platform>.txt` files sit next to the installers. Builds are produced by [`.github/workflows/desktop-release.yml`](./.github/workflows/desktop-release.yml) on every `v*` tag.
+
+To build the desktop app yourself (needs Rust plus Xcode Command Line Tools on macOS, or the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform):
 
 ```bash
-pnpm build:desktop
-open apps/desktop/src-tauri/target/release/bundle/macos/gpro-hub.app
+pnpm build:release   # bundles the official Node.js runtime, outputs installers for this platform
+open apps/desktop/src-tauri/target/release/bundle/macos/gpro-hub.app   # macOS
 ```
+
+`pnpm build:desktop` builds faster without the bundled runtime and falls back to a system Node.js (`>= 20`).
 
 ### (d) Plug the MCP server into Claude Code, Cursor, OpenCode, or Antigravity
 
@@ -237,7 +252,7 @@ Generated directly from `AGENT_SURFACE_REGISTRY` in [`packages/core/src/surfaceR
 - **Gmail is strictly draft-only** — There is intentionally no send-email method, CLI command, HTTP route, or MCP tool.
 - **Previewable writes & confirmation gates** — Mutating CLI commands and MCP tools support `--dry-run` / `dryRun: true`; `gpro_antigravity_remote_run` requires explicit `confirm: true` and reports the quota pool before execution (enforced in [`skills/gpro-hub/SKILL.md`](./skills/gpro-hub/SKILL.md)).
 - **No browser scraping & no telemetry** — Products without public APIs (Flow, Deep Research UI, Notebook Audio Overview, US Labs apps) use local hotfolders, Docs bridges, and browser deep links. Zero analytics or phone-home requests.
-- **Proxy auto-detect with loopback bypass** — Automatically honors macOS `scutil --proxy` and `GPRO_HUB_PROXY` / `HTTPS_PROXY` / `HTTP_PROXY`, forces bypass for `127.0.0.1,localhost,::1`, and enforces 20s network timeouts.
+- **Proxy auto-detect with loopback bypass** — Automatically honors macOS `scutil --proxy`, the Windows Internet Settings registry, and `GPRO_HUB_PROXY` / `HTTPS_PROXY` / `HTTP_PROXY`, forces bypass for `127.0.0.1,localhost,::1`, and enforces 20s network timeouts.
 
 | What an AI Agent May Do | What Must Stay Human |
 | --- | --- |
@@ -253,7 +268,7 @@ Generated directly from `AGENT_SURFACE_REGISTRY` in [`packages/core/src/surfaceR
 ```mermaid
 flowchart LR
     subgraph Clients["Unified Surfaces"]
-        Desktop["macOS Desktop App (Tauri 2 + Rust)"]
+        Desktop["Desktop App (Tauri 2 · macOS / Windows / Linux)"]
         Web["Observe-First Web UI (React 19 + Tailwind v4)"]
         CLI["CLI (gpro-hub)"]
         MCP["MCP Server (stdio, 36 tools)"]
@@ -292,7 +307,7 @@ flowchart LR
 - [`packages/server`](./packages/server) — `@gpro-hub/server`: Hono HTTP API bound strictly to `127.0.0.1`, static UI serving, and Tauri sidecar handshake.
 - [`packages/cli`](./packages/cli) — `@gpro-hub/cli`: `gpro-hub` CLI (`--demo`, `--json`, `--dry-run`) and stdio MCP server (36 tools).
 - [`apps/web`](./apps/web) — `@gpro-hub/web`: React 19 + Tailwind v4 observe-first bilingual dashboard.
-- [`apps/desktop`](./apps/desktop) — `@gpro-hub/desktop`: Native Tauri 2 (Rust) macOS `.app` bundling the standalone server sidecar via `esbuild`.
+- [`apps/desktop`](./apps/desktop) — `@gpro-hub/desktop`: Tauri 2 (Rust) desktop shell for macOS, Windows, and Linux, bundling the standalone server sidecar via `esbuild` plus an official Node.js runtime so installers run without a system Node.
 - [`skills/gpro-hub/SKILL.md`](./skills/gpro-hub/SKILL.md) — Universal agent skill and safety protocol.
 - [`PRODUCT.md`](./PRODUCT.md) · [`DESIGN.md`](./DESIGN.md) · [`docs/ui-control-inventory.md`](./docs/ui-control-inventory.md) — Product positioning, design system, and UI control audit.
 
@@ -300,10 +315,11 @@ flowchart LR
 
 ## Roadmap
 
+- [x] **v0.1.5** — Cross-platform desktop installers for macOS, Windows, and Linux with a bundled Node.js runtime, Windows proxy detection, and safe `.cmd` CLI spawning.
 - [x] **v0.1.4** — 36-tool unified CLI/MCP/`SKILL.md` registry, observe-first bilingual UI, Sheets/Slides/Contacts/Meet APIs, Gemini Notebook v1, Antigravity quotas & model list, zero-secret blind import, demo screenshots, and CI.
 - [ ] Native headless `agy --remote-agent --print` dispatch once upstream `agy` adds print-mode support.
+- [x] Cross-platform desktop installers for macOS (Apple Silicon + Intel), Windows, and Linux, built by GitHub Actions and attached to every release.
 - [ ] Signed & notarized macOS `.dmg` releases and Homebrew tap.
-- [ ] Cross-platform desktop packaging (Windows & Linux).
 - [ ] Multi-account vault profiles (`--profile`).
 
 ---

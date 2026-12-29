@@ -4,7 +4,7 @@ Thanks for helping improve `gpro-hub`! Contributions of bug fixes, docs improvem
 
 ## Development Setup
 
-Prerequisites: **Node.js >= 20** and **pnpm >= 10** (Rust + Xcode Command Line Tools are only needed if you build the macOS Tauri 2 desktop app).
+Prerequisites: **Node.js >= 20** and **pnpm >= 10**. Rust (plus the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform) is only needed to build the desktop app from source; the prebuilt desktop installers bundle their own Node.js runtime.
 
 ```bash
 git clone https://github.com/Kaiji-Z/gpro-hub.git
@@ -55,6 +55,16 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 - `fix(scope): ...` — bug fix
 - `docs: ...` — documentation, README, or screenshots
 - `chore: ...` — tooling, CI, or dependency updates
+
+## Desktop Releases
+
+Pushing a `v*` tag runs `.github/workflows/desktop-release.yml`: it builds the Tauri app on macOS, Windows, and Linux runners, bundles the official Node.js runtime into each installer (`apps/desktop/scripts/fetch-node-runtime.mjs`, SHA256 verified), uploads the installers plus `SHA256SUMS-<platform>.txt` to a draft GitHub Release, and publishes it once every platform succeeds.
+
+```bash
+git tag v0.1.5 && git push origin v0.1.5
+```
+
+Before tagging, keep the version in sync in `package.json`, `apps/desktop/package.json`, `apps/desktop/src-tauri/tauri.conf.json`, `apps/desktop/src-tauri/Cargo.toml`, `apps/web/src/lib/bridge.ts`, and `packages/cli/src/cli.ts`. To reproduce a release build locally, run `pnpm --filter @gpro-hub/desktop build:release`. macOS signing and notarization are optional and activate when the `APPLE_*` secrets described in the workflow are set; otherwise installers are ad-hoc signed.
 
 ## Security Reporting
 

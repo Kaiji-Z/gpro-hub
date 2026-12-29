@@ -6,11 +6,11 @@
 
 **一个本地优先的工作台与 36 工具 MCP 服务器，统一整合所有 Google AI Pro 权益。**
 
-原生 macOS 桌面应用、观察优先 Web 界面、结构化 CLI 与 stdio MCP 服务器——自带桌面端 OAuth 客户端，零中转服务器，零 CASA 审核。
+原生桌面应用（macOS / Windows / Linux）、观察优先 Web 界面、结构化 CLI 与 stdio MCP 服务器——自带桌面端 OAuth 客户端，零中转服务器，零 CASA 审核。
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 [![Node >= 20](https://img.shields.io/badge/node-%3E%3D20-339933.svg)](./package.json)
-[![Version 0.1.4](https://img.shields.io/badge/version-0.1.4-111318.svg)](./package.json)
+[![Version 0.1.5](https://img.shields.io/badge/version-0.1.5-111318.svg)](./package.json)
 [![CI](https://github.com/Kaiji-Z/gpro-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/Kaiji-Z/gpro-hub/actions/workflows/ci.yml)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-10B981.svg)](./CONTRIBUTING.md)
 
@@ -54,7 +54,7 @@
 ## 为什么选择 `gpro-hub`？
 
 - **为 Agent 优先设计** — 全部 36 项能力统一暴露在结构化 CLI（`--json`、`--dry-run`）、stdio MCP 服务器与 [`skills/gpro-hub/SKILL.md`](./skills/gpro-hub/SKILL.md) 中，均由同一份类型注册表（`AGENT_SURFACE_REGISTRY`）驱动。
-- **面向人类的观察优先界面** — 清爽克制的原生 macOS 应用与本地 Web 仪表盘，用于查看额度、邮件、日程、文件与链接；交互控件仅保留真正需要人工亲手操作的步骤（OAuth 授权、政策勾选、Chrome 跳转与 API Key 创建）。
+- **面向人类的观察优先界面** — 清爽克制的原生桌面应用与本地 Web 仪表盘，用于查看额度、邮件、日程、文件与链接；交互控件仅保留真正需要人工亲手操作的步骤（OAuth 授权、政策勾选、Chrome 跳转与 API Key 创建）。
 - **零密钥窥探的 3 分钟 AI 代配** — 自带免费 Google Cloud 桌面端 OAuth 客户端（免绑卡、无中转服务器、无需 CASA 审核）；繁琐的控制台表单可交给 AI 助理代填，登录、政策同意、下载 JSON 与盲导入（`0600`）始终掌握在你本人手中。
 
 ---
@@ -100,7 +100,7 @@ Google AI Pro 订阅还包含以下暂未开放公开 API 的网页端权益，`
 
 ## 快速开始
 
-> **环境要求：** Node.js `>= 20` 与 pnpm `>= 10`。仅在构建原生 macOS Tauri 2 桌面应用时需要 Rust 与 Xcode Command Line Tools。
+> **环境要求：** 运行 CLI、MCP 服务器与 Web 界面需要 Node.js `>= 20` 与 pnpm `>= 10`。桌面安装包不依赖任何外部环境——它内置了独立的 Node.js 运行时。仅在从源码构建桌面应用时才需要 Rust 及对应平台 SDK。
 
 ### (a) 5 秒启动 Demo 演示模式
 
@@ -150,12 +150,27 @@ node packages/cli/dist/cli.js gmail draft --demo --to you@example.com --subject 
 
 </details>
 
-### (c) 构建 macOS 桌面应用（Tauri 2）
+### (c) 安装桌面应用（macOS · Windows · Linux）
+
+每个 [GitHub Release](https://github.com/Kaiji-Z/gpro-hub/releases) 都会附带全平台安装包，每个安装包均内置独立的 Node.js 运行时与本地边车服务器——无需安装 Node.js 或任何额外配置：
+
+| 平台 | 安装包 | 说明 |
+| --- | --- | --- |
+| macOS Apple Silicon | `gpro-hub_<ver>_aarch64.dmg` | 未签名 / ad-hoc 签名：首次启动请右键应用 → **打开**（或执行 `xattr -d com.apple.quarantine /Applications/gpro-hub.app`）。 |
+| macOS Intel | `gpro-hub_<ver>_x64.dmg` | 同上。 |
+| Windows x64 | `gpro-hub_<ver>_x64-setup.exe` | 按用户安装的 NSIS 包（无需管理员权限）。代码签名前 SmartScreen 可能弹窗提醒。 |
+| Linux x64 | `gpro-hub_<ver>_amd64.AppImage` · `.deb` | AppImage 需要 webkit2gtk 4.1（Debian/Ubuntu 为 `libwebkit2gtk-4.1-0`，Fedora 为 `webkit2gtk4.1`）。 |
+
+安装包旁附有 `SHA256SUMS-<platform>.txt`。所有产物由 [`.github/workflows/desktop-release.yml`](./.github/workflows/desktop-release.yml) 在每次推送 `v*` 标签时自动构建。
+
+也可以自行构建桌面应用（macOS 需要 Rust 与 Xcode Command Line Tools，其他平台见 [Tauri 环境要求](https://v2.tauri.app/start/prerequisites/)）：
 
 ```bash
-pnpm build:desktop
-open apps/desktop/src-tauri/target/release/bundle/macos/gpro-hub.app
+pnpm build:release   # 内置官方 Node.js 运行时，产出当前平台的安装包
+open apps/desktop/src-tauri/target/release/bundle/macos/gpro-hub.app   # macOS
 ```
+
+`pnpm build:desktop` 构建更快、不内置运行时，运行时回退到系统 Node.js（`>= 20`）。
 
 ### (d) 接入 Claude Code / Cursor / OpenCode / Antigravity MCP
 
@@ -237,7 +252,7 @@ open apps/desktop/src-tauri/target/release/bundle/macos/gpro-hub.app
 - **Gmail 严格仅草稿** — 代码库有意不提供任何发信方法、CLI 命令、HTTP 路由或 MCP 工具。
 - **写操作可预览与确认门禁** — 变更类 CLI / MCP 能力均支持 `--dry-run` / `dryRun: true`；`gpro_antigravity_remote_run` 需显式传入 `confirm: true` 并在执行前汇报所消耗的额度池（详见 [`skills/gpro-hub/SKILL.md`](./skills/gpro-hub/SKILL.md)）。
 - **无浏览器爬虫、无遥测** — 对无公开 API 的产品（Flow、Deep Research 网页端、Notebook Audio Overview、美区实验室应用）统一使用本地热文件夹、Docs 桥接与浏览器深链接，零统计上报。
-- **自动识别系统代理与回环绕过** — 自动读取 macOS `scutil --proxy` 及 `GPRO_HUB_PROXY` / `HTTPS_PROXY` / `HTTP_PROXY`，强制绕过 `127.0.0.1,localhost,::1`，内置 20 秒超时保护。
+- **自动识别系统代理与回环绕过** — 自动读取 macOS `scutil --proxy`、Windows Internet Settings 注册表及 `GPRO_HUB_PROXY` / `HTTPS_PROXY` / `HTTP_PROXY`，强制绕过 `127.0.0.1,localhost,::1`，内置 20 秒超时保护。
 
 | AI Agent 可以做的事 | 必须由人类亲自完成的事 |
 | --- | --- |
@@ -253,7 +268,7 @@ open apps/desktop/src-tauri/target/release/bundle/macos/gpro-hub.app
 ```mermaid
 flowchart LR
     subgraph Clients["Unified Surfaces"]
-        Desktop["macOS Desktop App (Tauri 2 + Rust)"]
+        Desktop["Desktop App (Tauri 2 · macOS / Windows / Linux)"]
         Web["Observe-First Web UI (React 19 + Tailwind v4)"]
         CLI["CLI (gpro-hub)"]
         MCP["MCP Server (stdio, 36 tools)"]
@@ -292,7 +307,7 @@ flowchart LR
 - [`packages/server`](./packages/server) — `@gpro-hub/server`：严格绑定 `127.0.0.1` 的 Hono HTTP API、静态前端托管与 Tauri 边车就绪握手。
 - [`packages/cli`](./packages/cli) — `@gpro-hub/cli`：`gpro-hub` CLI（`--demo`、`--json`、`--dry-run`）与 36 工具 stdio MCP 服务器。
 - [`apps/web`](./apps/web) — `@gpro-hub/web`：React 19 + Tailwind v4 观察优先双语工作台。
-- [`apps/desktop`](./apps/desktop) — `@gpro-hub/desktop`：原生 Tauri 2（Rust）macOS `.app`，通过 `esbuild` 打包独立服务端边车。
+- [`apps/desktop`](./apps/desktop) — `@gpro-hub/desktop`：面向 macOS、Windows 与 Linux 的 Tauri 2（Rust）桌面壳，通过 `esbuild` 打包独立服务端边车，并内置官方 Node.js 运行时，安装包无需系统 Node 即可运行。
 - [`skills/gpro-hub/SKILL.md`](./skills/gpro-hub/SKILL.md) — 通用 Agent Skill 与安全协议。
 - [`PRODUCT.md`](./PRODUCT.md) · [`DESIGN.md`](./DESIGN.md) · [`docs/ui-control-inventory.md`](./docs/ui-control-inventory.md) — 产品定位、设计规范与界面控件清单。
 
@@ -300,10 +315,11 @@ flowchart LR
 
 ## 路线图
 
+- [x] **v0.1.5** — 跨平台桌面安装包（macOS / Windows / Linux，内置 Node.js 运行时）、Windows 系统代理识别、安全的 `.cmd` CLI 调用。
 - [x] **v0.1.4** — 36 工具统一 CLI / MCP / `SKILL.md` 注册表、观察优先双语界面、Sheets / Slides / 通讯录 / Meet API、Gemini Notebook v1、Antigravity 额度与模型列表、零密钥盲导入、演示截图与 CI。
 - [ ] 待上游 `agy` 支持 print 模式后，原生打通 `agy --remote-agent --print` 调用。
+- [x] 跨平台桌面安装包：macOS（Apple Silicon + Intel）、Windows 与 Linux，由 GitHub Actions 自动构建并附在每个 Release 中。
 - [ ] 签名与公证的 macOS `.dmg` 安装包及 Homebrew Tap。
-- [ ] 跨平台桌面打包（Windows 与 Linux）。
 - [ ] 多账号本地保险箱配置（`--profile`）。
 
 ---

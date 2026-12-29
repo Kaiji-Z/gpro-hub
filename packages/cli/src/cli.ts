@@ -71,7 +71,7 @@ const program = new Command();
 program
   .name('gpro-hub')
   .description('Local-First Google AI Pro Unified Command Center & Agent Toolkit')
-  .version('0.1.0')
+  .version('0.1.5')
   .option('--demo', 'Run in interactive Demo Mode (no Google Cloud project needed)')
   .option('--json', 'Output machine-readable JSON')
   .option('--vault <dir>', 'Override ~/.gpro-hub vault directory');
