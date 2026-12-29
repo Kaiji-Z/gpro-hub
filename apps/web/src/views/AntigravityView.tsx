@@ -1,4 +1,4 @@
-import { Cloud, ExternalLink, Gauge, Sparkles } from 'lucide-react';
+import { Cloud, Copy, ExternalLink, Gauge, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AskAgentCard } from '../components/AskAgentCard';
 import type {
@@ -292,22 +292,46 @@ export function AntigravityView({
         </section>
       </div>
 
-      {/* Antigravity Remote Agents Launch Card */}
+      {/* Antigravity Remote Agents Launch Card (Human-Required / Human-Assisted) */}
       <section className="surface-panel p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
-        <div className="flex items-start gap-4 max-w-[65ch]">
+        <div className="flex items-start gap-4 max-w-[65ch] min-w-0">
           <div
             className="w-12 h-12 rounded-[13px] flex items-center justify-center shrink-0"
             style={{ backgroundColor: 'var(--svc-agy-tint)', color: 'var(--svc-agy-ink)' }}
           >
             <Cloud size={22} aria-hidden="true" />
           </div>
-          <div className="space-y-1.5">
-            <h2 className="text-[16px] font-semibold">{t(lang, 'remoteAgentsHeading')}</h2>
+          <div className="space-y-2 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-[16px] font-semibold">{t(lang, 'remoteAgentsHeading')}</h2>
+              <span
+                className="px-2.5 py-0.5 rounded-full text-[12px] font-medium shrink-0"
+                style={{ backgroundColor: 'var(--svc-agy-tint)', color: 'var(--svc-agy-ink)' }}
+              >
+                {lang === 'zh' ? '人工协助' : 'Human-assisted'}
+              </span>
+            </div>
             <p className="text-[13.5px] leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
               {lang === 'zh'
-                ? '直接在云端启动异步编码代理，共享你的 Google AI Pro 额度池，适合跨仓库重构、修 Bug 与自动提 PR。'
-                : 'Run asynchronous coding agents in the cloud using your Google AI Pro quota pools — ideal for refactors, bug fixes, and pull requests.'}
+                ? '直接在云端启动异步编码代理，共享你的 Google AI Pro 额度池。因 agy <= 1.6.5 官方暂不支持 --remote-agent 与 --print 同用，请在终端手动运行命令或前往网页端提交。'
+                : 'Run asynchronous coding agents in the cloud using your Google AI Pro quota pools. Because agy <= 1.6.5 does not support --print in --remote-agent sessions yet, launch in a terminal or at antigravity.google.com.'}
             </p>
+            <div className="surface-inset px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+              <code className="text-[12px] font-mono break-all" style={{ color: 'var(--ink-primary)' }}>
+                agy --remote-agent --model gemini-pro-orchestrator-neon
+              </code>
+              <button
+                type="button"
+                onClick={async () => {
+                  await navigator.clipboard.writeText('agy --remote-agent --model gemini-pro-orchestrator-neon');
+                  onNotify(t(lang, 'copied'));
+                }}
+                className="btn-secondary h-7 px-2.5 text-[12px] shrink-0"
+              >
+                <Copy size={12} aria-hidden="true" />
+                {t(lang, 'copyCli')}
+              </button>
+            </div>
             <p className="text-[12px]" style={{ color: 'var(--ink-muted)' }}>
               {lang === 'zh'
                 ? '说明：Google 已公告旧版 Jules 将于 2026 年 12 月 31 日停用，异步云端编码现已统一迁移至 Antigravity Remote Agents。'
@@ -318,7 +342,7 @@ export function AntigravityView({
 
         <button
           type="button"
-          onClick={() => void openExternal(remoteUrl)}
+          onClick={() => void openExternal(remoteUrl === 'https://antigravity.google/' ? 'https://antigravity.google.com/' : remoteUrl)}
           className="btn-primary h-10 px-5 shrink-0"
         >
           <ExternalLink size={15} aria-hidden="true" />
@@ -331,12 +355,12 @@ export function AntigravityView({
         onNotify={onNotify}
         commands={[
           {
-            label: lang === 'zh' ? '派发 Remote Agent 云端任务' : 'Dispatch a Remote Agent run',
+            label: lang === 'zh' ? '派发 Remote Agent 云端任务（人工协助）' : 'Dispatch a Remote Agent run (human-assisted)',
             cli: 'gpro-hub antigravity remote-run --prompt-file prompt.md --model gemini-pro-orchestrator-neon --timeout-s 300',
             mcp: 'gpro_antigravity_remote_run',
             note: lang === 'zh'
-              ? 'MCP 调用需显式传入 confirm: true，执行前会先报告将消耗的额度池。'
-              : 'MCP requires confirm: true and reports which quota pool will be consumed before executing.',
+              ? '在 agy <= 1.6.5 上会返回 status: "unsupported"、脱敏后的 promptFile 路径、manualCommand 与 antigravity.google.com 链接，不会驱动交互 TUI。'
+              : 'On agy <= 1.6.5 this returns status: "unsupported" with a sanitized promptFile, manualCommand, and antigravity.google.com URL.',
           },
           {
             label: lang === 'zh' ? '列出可用模型' : 'List available models',

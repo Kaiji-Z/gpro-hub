@@ -167,10 +167,12 @@ export const AGENT_SURFACE_REGISTRY: readonly AgentCapabilityEntry[] = [
     capabilityZh: '派发 Antigravity 云端代理任务',
     cliCommand: 'gpro-hub antigravity remote-run --prompt-file <path> [--model <id>] [--timeout-s <n>]',
     mcpTool: 'gpro_antigravity_remote_run',
-    humanStepEn: 'Explicit confirm:true required (consumes quota)',
-    humanStepZh: '需显式 confirm:true 确认（消耗配额）',
+    humanStepEn: 'Run agy --remote-agent in a terminal or submit at https://antigravity.google.com/ until agy supports print mode',
+    humanStepZh: '在终端运行 agy --remote-agent 或打开 https://antigravity.google.com/ 手动提交，直至 agy 支持 print 模式',
     serviceHealthId: 'antigravity',
     supportsDryRun: true,
+    statusOverride: 'limited',
+    limitedDetail: 'agy <= 1.6.5 does not support --print with --remote-agent yet',
   },
   {
     id: 'gmail-search',
@@ -557,6 +559,14 @@ export function buildAgentSurfaceReport(
   const serviceMap = new Map(radar.services.map((s) => [s.id, s]));
   const grantedSet = new Set(setup.oauth.scopes);
   const items: AgentSurfaceItem[] = AGENT_SURFACE_REGISTRY.map((entry) => {
+    if (entry.statusOverride === 'limited') {
+      return {
+        ...entry,
+        status: 'limited',
+        detail: entry.limitedDetail ?? entry.humanStepEn ?? 'Human-assisted',
+      };
+    }
+
     if (isDemo) {
       return { ...entry, status: 'demo', detail: 'Demo Mode' };
     }

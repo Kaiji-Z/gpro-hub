@@ -14,6 +14,7 @@ interface AgentSurfaceViewProps {
 const STATUS_STYLE: Record<AgentSurfaceItem['status'], { ink: string; tint: string; zh: string; en: string }> = {
   connected: { ink: 'var(--svc-drive-ink)', tint: 'var(--svc-drive-tint)', zh: '已连接', en: 'Connected' },
   demo: { ink: 'var(--svc-mail-ink)', tint: 'var(--svc-mail-tint)', zh: '演示数据', en: 'Demo' },
+  limited: { ink: 'var(--svc-agy-ink)', tint: 'var(--svc-agy-tint)', zh: '人工协助', en: 'Human-assisted' },
   needs_reauth: { ink: 'var(--svc-flow-ink)', tint: 'var(--svc-flow-tint)', zh: '需重新授权', en: 'Needs re-auth' },
   warning: { ink: 'var(--svc-flow-ink)', tint: 'var(--svc-flow-tint)', zh: '需注意', en: 'Warning' },
   unconfigured: { ink: 'var(--ink-secondary)', tint: 'var(--bg-inset)', zh: '未配置', en: 'Unconfigured' },
@@ -56,7 +57,7 @@ export function AgentSurfaceView({ api, mode, lang, onNavigate, onNotify }: Agen
       </div>
 
       {report && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
           <div className="surface-panel p-4">
             <div className="text-[12px]" style={{ color: 'var(--ink-muted)' }}>
               {lang === 'zh' ? '能力总数' : 'Total capabilities'}
@@ -75,6 +76,14 @@ export function AgentSurfaceView({ api, mode, lang, onNavigate, onNotify }: Agen
           </div>
           <div className="surface-panel p-4">
             <div className="text-[12px]" style={{ color: 'var(--ink-muted)' }}>
+              {lang === 'zh' ? '人工协助' : 'Human-assisted'}
+            </div>
+            <div className="text-[22px] font-semibold tabular-nums mt-0.5" style={{ color: 'var(--svc-agy-ink)' }}>
+              {report.items.filter((i) => i.status === 'limited').length}
+            </div>
+          </div>
+          <div className="surface-panel p-4">
+            <div className="text-[12px]" style={{ color: 'var(--ink-muted)' }}>
               {lang === 'zh' ? '待重新授权' : 'Needs re-auth'}
             </div>
             <div className="text-[22px] font-semibold tabular-nums mt-0.5" style={{ color: 'var(--svc-flow-ink)' }}>
@@ -85,7 +94,7 @@ export function AgentSurfaceView({ api, mode, lang, onNavigate, onNotify }: Agen
             <div className="text-[12px]" style={{ color: 'var(--ink-muted)' }}>
               {lang === 'zh' ? '美区 / 网页权益' : 'US / web perks'}
             </div>
-            <div className="text-[22px] font-semibold tabular-nums mt-0.5" style={{ color: 'var(--svc-agy-ink)' }}>
+            <div className="text-[22px] font-semibold tabular-nums mt-0.5" style={{ color: 'var(--svc-mail-ink)' }}>
               {report.usWebBenefits.length}
             </div>
           </div>

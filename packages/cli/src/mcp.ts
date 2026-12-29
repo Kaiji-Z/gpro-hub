@@ -89,7 +89,7 @@ export function createMcpServer(hub: HubClient): McpServer {
 
   server.tool(
     'gpro_antigravity_remote_run',
-    'Dispatch an Antigravity Remote Agent run via agy --remote-agent. Requires confirm: true and reports which quota pool will be consumed before running.',
+    'Dispatch an Antigravity Remote Agent run via agy --remote-agent. Requires confirm: true and reports which quota pool will be consumed before running. Note: on agy <= 1.6.5, --remote-agent does not support --print yet (official limitation), so this tool currently returns status "unsupported" with a sanitized promptFile, manualCommand ("agy --remote-agent --model <id>"), and https://antigravity.google.com/ link for human handoff.',
     {
       prompt: z.string().min(1).describe('Prompt to send to the remote agent'),
       model: z.string().optional().describe('Optional model ID from gpro_antigravity_models'),

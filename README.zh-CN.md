@@ -45,7 +45,7 @@
 | Antigravity 5h 与周额度池 | `gpro-hub usage --json` | `gpro_antigravity_usage` | — |
 | 列出可用 Antigravity 模型 | `gpro-hub antigravity models --json` | `gpro_antigravity_models` | — |
 | 检查 Remote Control 守护状态 | `gpro-hub antigravity remote-status --json` | `gpro_antigravity_remote_status` | — |
-| 派发 Antigravity 云端代理任务 | `gpro-hub antigravity remote-run --prompt-file <path> [--model <id>] [--timeout-s <n>]` | `gpro_antigravity_remote_run` | 需显式 confirm:true 确认（消耗配额） |
+| 派发 Antigravity 云端代理任务 | `gpro-hub antigravity remote-run --prompt-file <path> [--model <id>] [--timeout-s <n>]` | `gpro_antigravity_remote_run` | 在终端运行 agy --remote-agent 或打开 https://antigravity.google.com/ 手动提交，直至 agy 支持 print 模式 |
 | 搜索 Gmail 邮件（只读） | `gpro-hub gmail search [query] --json` | `gpro_gmail_search` | — |
 | 读取 Gmail 邮件正文 | `gpro-hub gmail read <id> --json` | `gpro_gmail_read` | — |
 | 创建 Gmail 草稿（永不发信） | `gpro-hub gmail draft --to <a> --subject <s> --body <b> [--dry-run]` | `gpro_gmail_create_draft` | 由本人在 Gmail 审核后发送 |
@@ -77,6 +77,8 @@
 | 生成今日 AI Pro 早报 | `gpro-hub scenario morning-brief --lang en\|zh --json` | `gpro_scenario_morning_brief` | — |
 | Google 文档桥接至 Gemini Notebook | `gpro-hub scenario deep-research --doc <documentId> [--notebook <id>] [--dry-run]` | `gpro_scenario_deep_research_to_notebook` | 去 Chrome 生成播客音频 |
 | 按实时双池额度生成选模建议 | `gpro-hub scenario quota-plan --lang en\|zh --json` | `gpro_scenario_quota_plan` | — |
+
+> 说明：在 `agy <= 1.6.5` 上，`antigravity remote-run` / `gpro_antigravity_remote_run` 因官方暂不支持 `--remote-agent` 搭配 `--print`，会返回 `status: "unsupported"`，附带脱敏后的 `promptFile`、手动命令 `agy --remote-agent --model <id>` 与 `https://antigravity.google.com/` 链接。
 
 ---
 

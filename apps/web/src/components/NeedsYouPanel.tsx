@@ -1,4 +1,4 @@
-import { CheckCircle2, ExternalLink, KeyRound, ShieldAlert, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { CheckCircle2, Copy, ExternalLink, KeyRound, ShieldAlert, SlidersHorizontal, Sparkles, Terminal } from 'lucide-react';
 import { useState } from 'react';
 import type { ApiClient, SetupStatus } from '../lib/api';
 import { openExternal } from '../lib/bridge';
@@ -119,7 +119,7 @@ export function NeedsYouPanel({
       )}
 
       {!compact && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {/* OAuth & Policy */}
           <div className="surface-inset p-3.5 space-y-2 flex flex-col justify-between">
             <div className="space-y-1">
@@ -206,11 +206,61 @@ export function NeedsYouPanel({
               </button>
               <button
                 type="button"
-                onClick={() => void openExternal('https://antigravity.google/')}
+                onClick={() => void openExternal('https://antigravity.google.com/')}
                 className="btn-quiet h-7 px-2 text-[12px]"
                 style={{ backgroundColor: 'var(--bg-surface)' }}
               >
                 Remote Agents
+              </button>
+            </div>
+          </div>
+
+          {/* Antigravity Remote Agents (Human-assisted limitation on agy <= 1.6.5) */}
+          <div className="surface-inset p-3.5 space-y-2.5 flex flex-col justify-between">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <div className="text-[13px] font-semibold flex items-center gap-1.5">
+                  <Terminal size={13} aria-hidden="true" style={{ color: 'var(--svc-agy-ink)' }} />
+                  {lang === 'zh' ? 'Antigravity 云端代理' : 'Antigravity Remote Agents'}
+                </div>
+                <span
+                  className="px-2 py-0.5 rounded-full text-[12px] font-medium shrink-0"
+                  style={{ backgroundColor: 'var(--svc-agy-tint)', color: 'var(--svc-agy-ink)' }}
+                >
+                  {lang === 'zh' ? '人工协助' : 'Human-assisted'}
+                </span>
+              </div>
+              <p className="text-[12.5px]" style={{ color: 'var(--ink-secondary)' }}>
+                {lang === 'zh'
+                  ? 'agy <= 1.6.5 暂不支持 --remote-agent 搭配 --print，请在终端手动运行或直接前往网页端提交。'
+                  : 'agy <= 1.6.5 does not support --print with --remote-agent yet. Send the prompt from a terminal or on the web.'}
+              </p>
+              <code
+                className="block text-[12px] font-mono break-all px-2.5 py-1.5 rounded-[8px]"
+                style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--ink-primary)' }}
+              >
+                agy --remote-agent --model gemini-pro-orchestrator-neon
+              </code>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  await navigator.clipboard.writeText('agy --remote-agent --model gemini-pro-orchestrator-neon');
+                  onNotify(t(lang, 'copied'));
+                }}
+                className="btn-secondary h-8 text-[12px]"
+              >
+                <Copy size={12} aria-hidden="true" />
+                {t(lang, 'copyCli')}
+              </button>
+              <button
+                type="button"
+                onClick={() => void openExternal('https://antigravity.google.com/')}
+                className="btn-secondary h-8 text-[12px]"
+              >
+                <ExternalLink size={12} aria-hidden="true" />
+                antigravity.google.com
               </button>
             </div>
           </div>

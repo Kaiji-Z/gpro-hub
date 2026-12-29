@@ -1,4 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type {
@@ -12,6 +14,25 @@ import type {
 } from '../types.js';
 
 export const ANTIGRAVITY_REMOTE_URL = 'https://antigravity.google/';
+export const ANTIGRAVITY_REMOTE_AGENTS_WEB_URL = 'https://antigravity.google.com/';
+
+const UNSUPPORTED_REMOTE_PRINT_RE =
+  /does not support --print|not available in remote agent sessions/i;
+
+function writeSanitizedPromptFile(sanitizedPrompt: string, outputDir?: string): string {
+  const dir = outputDir ?? path.join(os.tmpdir(), 'gpro-hub-remote-prompts');
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (process.platform !== 'win32') {
+    fs.chmodSync(dir, 0o700);
+  }
+  const filename = `prompt-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.md`;
+  const filePath = path.join(dir, filename);
+  fs.writeFileSync(filePath, sanitizedPrompt + '\n', { encoding: 'utf8', mode: 0o600 });
+  if (process.platform !== 'win32') {
+    fs.chmodSync(filePath, 0o600);
+  }
+  return filePath;
+}
 
 export function sanitizeAgyOutput(raw: string): string {
   return raw
@@ -490,6 +511,26 @@ export async function runAntigravityRemoteAgent(
       const cleanOut = sanitizeAgyOutput(stdout).trim();
       const cleanErr = sanitizeAgyOutput(stderr).trim();
       if (code !== 0) {
+        if (UNSUPPORTED_REMOTE_PRINT_RE.test(cleanErr) || UNSUPPORTED_REMOTE_PRINT_RE.test(cleanOut)) {
+          const promptFile = writeSanitizedPromptFile(sanitizeAgyOutput(prompt));
+          const manualCommand = input.model?.trim()
+            ? `agy --remote-agent --model ${input.model.trim()}`
+            : 'agy --remote-agent';
+          const reason =
+            'Antigravity CLI does not support print mode in --remote-agent sessions yet (official limitation)';
+          resolve({
+            status: 'unsupported',
+            confirmed: Boolean(input.confirm ?? true),
+            reason,
+            model,
+            quotaPool,
+            promptFile,
+            manualCommand,
+            remoteAgentsUrl: ANTIGRAVITY_REMOTE_AGENTS_WEB_URL,
+            message: `Antigravity CLI does not support --print with --remote-agent yet. Run "${manualCommand}" in a terminal with the sanitized prompt at ${promptFile} or open ${ANTIGRAVITY_REMOTE_AGENTS_WEB_URL}.`,
+          });
+          return;
+        }
         reject(new Error(`agy --remote-agent exited with code ${code}: ${cleanErr || cleanOut || 'unknown error'}`));
         return;
       }

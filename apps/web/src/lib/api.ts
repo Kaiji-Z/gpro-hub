@@ -115,7 +115,7 @@ export interface AgentSurfaceItem {
   mcpTool: string;
   humanStepEn: string | null;
   humanStepZh: string | null;
-  status: 'connected' | 'demo' | 'needs_reauth' | 'warning' | 'unconfigured' | 'error';
+  status: 'connected' | 'demo' | 'limited' | 'needs_reauth' | 'warning' | 'unconfigured' | 'error';
   detail?: string;
 }
 

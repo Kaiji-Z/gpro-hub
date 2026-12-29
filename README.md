@@ -85,7 +85,7 @@ Backed by a single typed registry (`packages/core/src/surfaceRegistry.ts`) share
 | Antigravity 5h & weekly quota pools | `gpro-hub usage --json` | `gpro_antigravity_usage` | — |
 | List available Antigravity models | `gpro-hub antigravity models --json` | `gpro_antigravity_models` | — |
 | Check Remote Control daemon status | `gpro-hub antigravity remote-status --json` | `gpro_antigravity_remote_status` | — |
-| Dispatch Antigravity Remote Agent run | `gpro-hub antigravity remote-run --prompt-file <path> [--model <id>] [--timeout-s <n>]` | `gpro_antigravity_remote_run` | Explicit confirm:true required (consumes quota) |
+| Dispatch Antigravity Remote Agent run | `gpro-hub antigravity remote-run --prompt-file <path> [--model <id>] [--timeout-s <n>]` | `gpro_antigravity_remote_run` | Run agy --remote-agent in a terminal or submit at https://antigravity.google.com/ until agy supports print mode |
 | Search Gmail messages (read-only) | `gpro-hub gmail search [query] --json` | `gpro_gmail_search` | — |
 | Read a Gmail message body | `gpro-hub gmail read <id> --json` | `gpro_gmail_read` | — |
 | Create Gmail draft (never sends) | `gpro-hub gmail draft --to <a> --subject <s> --body <b> [--dry-run]` | `gpro_gmail_create_draft` | Human reviews & sends in Gmail |
@@ -117,6 +117,8 @@ Backed by a single typed registry (`packages/core/src/surfaceRegistry.ts`) share
 | Compile executive Morning Brief | `gpro-hub scenario morning-brief --lang en\|zh --json` | `gpro_scenario_morning_brief` | — |
 | Bridge Google Doc to Gemini Notebook | `gpro-hub scenario deep-research --doc <documentId> [--notebook <id>] [--dry-run]` | `gpro_scenario_deep_research_to_notebook` | Open Chrome for Audio Overview |
 | Recommend Antigravity model tier from quotas | `gpro-hub scenario quota-plan --lang en\|zh --json` | `gpro_scenario_quota_plan` | — |
+
+> Note: On `agy <= 1.6.5`, `antigravity remote-run` / `gpro_antigravity_remote_run` currently returns `status: "unsupported"` (official `--remote-agent` `--print` limitation) with a sanitized `promptFile`, `manualCommand` (`agy --remote-agent --model <id>`), and `https://antigravity.google.com/` handoff.
 
 ---
 

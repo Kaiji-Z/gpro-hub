@@ -121,6 +121,10 @@ describe('gpro-hub CLI & MCP stdio server', () => {
       const registryNames = AGENT_SURFACE_REGISTRY.map((e) => e.mcpTool).sort();
       expect([...names].sort()).toEqual(registryNames);
 
+      const remoteRunTool = list.tools.find((t) => t.name === 'gpro_antigravity_remote_run');
+      expect(remoteRunTool?.description).toContain('unsupported');
+      expect(remoteRunTool?.description).toContain('agy <= 1.6.5');
+
       const sheetsRes = await client.callTool({
         name: 'gpro_sheets_write',
         arguments: { spreadsheetId: 'demo-sheet-1', range: 'A1:B2', values: 'A,B\n1,2', dryRun: true },

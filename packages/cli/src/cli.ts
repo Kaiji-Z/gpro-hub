@@ -704,7 +704,17 @@ agyCmd
       confirm: true,
       dryRun: Boolean(opts.dryRun),
     });
-    printOutput(cmd, result, result.response ?? result.message ?? JSON.stringify(result, null, 2));
+    const humanOutput =
+      result.status === 'unsupported'
+        ? [
+            `status: ${result.status}`,
+            `reason: ${result.reason}`,
+            `promptFile: ${result.promptFile}`,
+            `manualCommand: ${result.manualCommand}`,
+            `remoteAgentsUrl: ${result.remoteAgentsUrl}`,
+          ].join('\n')
+        : result.response ?? result.message ?? JSON.stringify(result, null, 2);
+    printOutput(cmd, result, humanOutput);
   });
 
 // ---- Scenarios ----

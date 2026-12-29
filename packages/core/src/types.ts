@@ -473,7 +473,7 @@ export interface AntigravityRemoteRunInput {
 }
 
 export interface AntigravityRemoteRunResult {
-  status: 'succeeded' | 'dry_run' | 'confirmation_required';
+  status: 'succeeded' | 'dry_run' | 'confirmation_required' | 'unsupported';
   confirmed: boolean;
   model: string;
   quotaPool: {
@@ -485,6 +485,10 @@ export interface AntigravityRemoteRunResult {
   conversationId?: string;
   response?: string;
   durationMs?: number;
+  reason?: string;
+  promptFile?: string;
+  manualCommand?: string;
+  remoteAgentsUrl?: string;
   message?: string;
 }
 
@@ -507,6 +511,7 @@ export type AgentCapabilityDomain =
 export type AgentCapabilityStatus =
   | 'connected'
   | 'demo'
+  | 'limited'
   | 'needs_reauth'
   | 'warning'
   | 'unconfigured'
@@ -524,6 +529,8 @@ export interface AgentCapabilityEntry {
   requiredScopes?: string[];
   serviceHealthId?: ServiceHealthItem['id'];
   supportsDryRun?: boolean;
+  statusOverride?: 'limited';
+  limitedDetail?: string;
 }
 
 export interface AgentSurfaceItem extends AgentCapabilityEntry {

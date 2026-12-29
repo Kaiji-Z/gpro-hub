@@ -42,6 +42,7 @@ export {
   parseNotebookSourcesResponse,
 } from './services/notebook.js';
 export {
+  ANTIGRAVITY_REMOTE_AGENTS_WEB_URL,
   ANTIGRAVITY_REMOTE_URL,
   getAntigravityRemoteStatus,
   inferQuotaPool,

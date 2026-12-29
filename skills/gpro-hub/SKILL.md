@@ -10,7 +10,7 @@ description: Local-First Google AI Pro Command Center skill. Use when the user a
 ## Safety Rules (Always Enforce)
 1. **Gmail is draft-only**: There is NO send endpoint. Always create drafts (`gpro_gmail_create_draft` / `gpro-hub gmail draft`) and ask the human to review/send in Gmail.
 2. **Preview writes with `--dry-run` / `dryRun: true`** when testing or when the user has not explicitly confirmed creating remote events, docs, sheets, slides, tasks, Meet spaces, or notebooks.
-3. **Antigravity Remote Agents confirmation**: `gpro_antigravity_remote_run` requires explicit `confirm: true` and reports which quota pool (`gemini` or `3p`) it will consume before running.
+3. **Antigravity Remote Agents confirmation & limitation**: `gpro_antigravity_remote_run` requires explicit `confirm: true` and reports which quota pool (`gemini` or `3p`) it will consume before running. On `agy <= 1.6.5`, `--remote-agent` does not support `--print` yet (official limitation), so this tool currently returns `status: "unsupported"` with a sanitized `promptFile`, `manualCommand` (`agy --remote-agent --model <id>`), and `https://antigravity.google.com/` — hand those to the human and never drive the interactive TUI via PTY.
 4. **Demo Mode fallback & zero secrets**: Append `--demo` when no live credentials exist (`gpro-hub setup check --json`). Never read or print raw contents of `~/.gpro-hub/client_secret.json` or `tokens.json`.
 5. **Re-auth handling (`needs_reauth`)**: When a live call returns HTTP 403 / `state: "needs_reauth"`, stop and hand the human the returned `authUrl` (or direct them to **Needs you** on Home) to grant the updated Sheets / Slides / Contacts / Meet scopes.
 6. **No browser scraping**: For Flow, Deep Research UI, Gemini Notebook Audio Overview, and US-region web-only perks, use the local hotfolder, Google Docs bridge, and Chrome deep links.
@@ -44,7 +44,7 @@ Generated from `AGENT_SURFACE_REGISTRY` in `packages/core/src/surfaceRegistry.ts
 | Antigravity 5h & weekly quota pools | `gpro-hub usage --json` | `gpro_antigravity_usage` | — |
 | List available Antigravity models | `gpro-hub antigravity models --json` | `gpro_antigravity_models` | — |
 | Check Remote Control daemon status | `gpro-hub antigravity remote-status --json` | `gpro_antigravity_remote_status` | — |
-| Dispatch Antigravity Remote Agent run | `gpro-hub antigravity remote-run --prompt-file <path> [--model <id>] [--timeout-s <n>]` | `gpro_antigravity_remote_run` | Explicit confirm:true required (consumes quota) |
+| Dispatch Antigravity Remote Agent run | `gpro-hub antigravity remote-run --prompt-file <path> [--model <id>] [--timeout-s <n>]` | `gpro_antigravity_remote_run` | Run agy --remote-agent in a terminal or submit at https://antigravity.google.com/ until agy supports print mode |
 | Search Gmail messages (read-only) | `gpro-hub gmail search [query] --json` | `gpro_gmail_search` | — |
 | Read a Gmail message body | `gpro-hub gmail read <id> --json` | `gpro_gmail_read` | — |
 | Create Gmail draft (never sends) | `gpro-hub gmail draft --to <a> --subject <s> --body <b> [--dry-run]` | `gpro_gmail_create_draft` | Human reviews & sends in Gmail |

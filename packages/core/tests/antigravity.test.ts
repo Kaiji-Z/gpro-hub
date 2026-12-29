@@ -226,4 +226,84 @@ if (args.includes('SLOW_TEST')) {
     expect(confirmed.status).toBe('succeeded');
     expect(confirmed.confirmed).toBe(true);
   });
+
+  it('returns structured unsupported result when agy exits 2 without print support in --remote-agent', async () => {
+    const dir = makeTmp();
+    const mockBin = path.join(dir, 'mock-agy-unsupported');
+    fs.writeFileSync(
+      mockBin,
+      `#!/usr/bin/env node
+const args = process.argv.slice(2);
+if (args.includes('OTHER_ERR')) {
+  console.error('error: unexpected backend failure');
+  process.exit(2);
+}
+console.error('error: --remote-agent does not support --print yet');
+process.exit(2);
+`,
+      { mode: 0o755 }
+    );
+
+    const res = await runAntigravityRemoteAgent({
+      prompt: 'Analyze repo with Bearer ya29.secret_prompt_token',
+      model: 'gemini-4-neon-high',
+      timeoutS: 10,
+      binPath: mockBin,
+      usage: {
+        available: true,
+        source: 'cli',
+        probedAt: new Date().toISOString(),
+        buckets: [
+          {
+            id: 'gemini-5h',
+            groupName: 'Gemini Models',
+            name: '5h',
+            window: '5h',
+            remainingFraction: 0.9,
+            remainingPercent: 90,
+            resetTime: null,
+          },
+          {
+            id: 'gemini-weekly',
+            groupName: 'Gemini Models',
+            name: 'weekly',
+            window: 'weekly',
+            remainingFraction: 0.7,
+            remainingPercent: 70,
+            resetTime: null,
+          },
+        ],
+      },
+    });
+
+    expect(res.status).toBe('unsupported');
+    expect(res.reason).toBe(
+      'Antigravity CLI does not support print mode in --remote-agent sessions yet (official limitation)'
+    );
+    expect(res.model).toBe('gemini-4-neon-high');
+    expect(res.quotaPool).toEqual({
+      id: 'gemini',
+      name: 'Gemini Models',
+      fiveHourRemainingPercent: 90,
+      weeklyRemainingPercent: 70,
+    });
+    expect(res.manualCommand).toBe('agy --remote-agent --model gemini-4-neon-high');
+    expect(res.remoteAgentsUrl).toBe('https://antigravity.google.com/');
+    expect(res.message).toContain('agy --remote-agent --model gemini-4-neon-high');
+    expect(res.promptFile).toBeDefined();
+    expect(fs.existsSync(res.promptFile!)).toBe(true);
+    const savedPrompt = fs.readFileSync(res.promptFile!, 'utf8');
+    expect(savedPrompt).not.toContain('ya29.secret_prompt_token');
+    expect(savedPrompt).toContain('[REDACTED]');
+    fs.unlinkSync(res.promptFile!);
+
+    await expect(
+      runAntigravityRemoteAgent({
+        prompt: 'OTHER_ERR',
+        model: 'gemini-4-neon-high',
+        timeoutS: 10,
+        binPath: mockBin,
+      })
+    ).rejects.toThrow(/unexpected backend failure/i);
+  });
 });
