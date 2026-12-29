@@ -10,7 +10,12 @@ vi.mock('../src/net/proxy.js', () => ({
   proxyFetch: mockProxyFetch,
 }));
 
-import { getOAuthReauthState } from '../src/auth/oauth.js';
+import {
+  SCOPE_PRESETS,
+  findMissingScopes,
+  getOAuthReauthState,
+  normalizeScope,
+} from '../src/auth/oauth.js';
 import { createEvent } from '../src/services/calendar.js';
 import { computeUpcomingBirthdays, listUpcomingBirthdays, searchContacts } from '../src/services/contacts.js';
 import { NeedsReauthError, isInsufficientScopeResponse } from '../src/services/http.js';
@@ -26,7 +31,7 @@ import {
   parseMarkdownOutline,
   readPresentation,
 } from '../src/services/slides.js';
-import { saveClientSecret, saveTokens } from '../src/vault/index.js';
+import { saveClientSecret, saveTokens, updateConfig } from '../src/vault/index.js';
 
 const tmpDirs: string[] = [];
 function makeVault(scope = 'openid email profile'): string {
@@ -398,5 +403,47 @@ describe('needs_reauth detection and structured error path', () => {
     expect(payload.missingScopes).toContain('https://www.googleapis.com/auth/spreadsheets');
     expect(payload.authUrl).toContain('accounts.google.com');
     expect(JSON.stringify(payload)).not.toContain('GOCSPX-TEST-NEVER-LEAK');
+  });
+
+  it('treats OIDC email/profile aliases and userinfo.* scopes as equivalent', () => {
+    expect(normalizeScope('email')).toBe('https://www.googleapis.com/auth/userinfo.email');
+    expect(normalizeScope('profile')).toBe('https://www.googleapis.com/auth/userinfo.profile');
+    expect(normalizeScope('https://www.googleapis.com/auth/userinfo.email')).toBe(
+      'https://www.googleapis.com/auth/userinfo.email'
+    );
+
+    expect(
+      findMissingScopes(
+        ['openid', 'https://www.googleapis.com/auth/userinfo.email', 'https://www.googleapis.com/auth/userinfo.profile'],
+        ['openid', 'email', 'profile']
+      )
+    ).toEqual([]);
+    expect(
+      findMissingScopes(
+        ['openid', 'email', 'profile'],
+        ['openid', 'https://www.googleapis.com/auth/userinfo.email', 'https://www.googleapis.com/auth/userinfo.profile']
+      )
+    ).toEqual([]);
+
+    const expandedWorkspace = SCOPE_PRESETS.workspace.map((s) =>
+      s === 'email'
+        ? 'https://www.googleapis.com/auth/userinfo.email'
+        : s === 'profile'
+          ? 'https://www.googleapis.com/auth/userinfo.profile'
+          : s
+    );
+    const completeVault = makeVault(expandedWorkspace.join(' '));
+    updateConfig(completeVault, { scopePreset: 'workspace' });
+    const okState = getOAuthReauthState(completeVault);
+    expect(okState.missingScopes).toEqual([]);
+    expect(okState.needsReauth).toBe(false);
+
+    const missingSheetsVault = makeVault(
+      expandedWorkspace.filter((s) => s !== 'https://www.googleapis.com/auth/spreadsheets').join(' ')
+    );
+    updateConfig(missingSheetsVault, { scopePreset: 'workspace' });
+    const missingState = getOAuthReauthState(missingSheetsVault);
+    expect(missingState.needsReauth).toBe(true);
+    expect(missingState.missingScopes).toEqual(['https://www.googleapis.com/auth/spreadsheets']);
   });
 });

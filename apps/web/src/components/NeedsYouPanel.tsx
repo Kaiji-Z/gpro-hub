@@ -15,6 +15,8 @@ interface NeedsYouPanelProps {
 
 function shortScopeLabel(scope: string): string {
   const tail = scope.split('/').pop() ?? scope;
+  if (tail === 'userinfo.email' || tail === 'email') return 'Email';
+  if (tail === 'userinfo.profile' || tail === 'profile') return 'Profile';
   if (tail === 'spreadsheets') return 'Sheets';
   if (tail === 'presentations') return 'Slides';
   if (tail === 'contacts.readonly') return 'Contacts';

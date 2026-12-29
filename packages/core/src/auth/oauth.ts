@@ -62,14 +62,24 @@ export const SCOPE_PRESETS: Record<ScopePreset, string[]> = {
   ],
 };
 
+const SCOPE_ALIASES: Record<string, string> = {
+  email: 'https://www.googleapis.com/auth/userinfo.email',
+  profile: 'https://www.googleapis.com/auth/userinfo.profile',
+};
+
+export function normalizeScope(scope: string): string {
+  const trimmed = scope.trim();
+  return SCOPE_ALIASES[trimmed] ?? trimmed;
+}
+
 export function parseScopeList(scopeStr?: string | null): string[] {
   if (!scopeStr) return [];
   return Array.from(new Set(scopeStr.split(/\s+/).map((s) => s.trim()).filter(Boolean)));
 }
 
 export function findMissingScopes(grantedScopes: string[], requiredScopes: string[]): string[] {
-  const granted = new Set(grantedScopes);
-  return requiredScopes.filter((s) => !granted.has(s));
+  const granted = new Set(grantedScopes.map(normalizeScope));
+  return requiredScopes.filter((s) => !granted.has(normalizeScope(s)));
 }
 
 export function buildReauthUrl(vaultDir: string, preset?: ScopePreset): string {

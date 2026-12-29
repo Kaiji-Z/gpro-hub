@@ -1,3 +1,4 @@
+import { findMissingScopes } from './auth/oauth.js';
 import type {
   AgentCapabilityEntry,
   AgentCapabilityStatus,
@@ -557,7 +558,6 @@ export function buildAgentSurfaceReport(
 ): AgentSurfaceReport {
   const isDemo = radar.mode === 'demo';
   const serviceMap = new Map(radar.services.map((s) => [s.id, s]));
-  const grantedSet = new Set(setup.oauth.scopes);
   const items: AgentSurfaceItem[] = AGENT_SURFACE_REGISTRY.map((entry) => {
     if (entry.statusOverride === 'limited') {
       return {
@@ -575,7 +575,7 @@ export function buildAgentSurfaceReport(
       if (!setup.oauth.connected) {
         return { ...entry, status: 'unconfigured', detail: 'Google OAuth not connected' };
       }
-      const missing = entry.requiredScopes.filter((s) => !grantedSet.has(s));
+      const missing = findMissingScopes(setup.oauth.scopes, entry.requiredScopes);
       if (missing.length > 0) {
         return {
           ...entry,
