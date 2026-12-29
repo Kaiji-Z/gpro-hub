@@ -21,7 +21,7 @@ export interface VaultConfig {
   updatedAt: string;
 }
 
-export type ProxySource = 'config' | 'env' | 'macos-system' | 'none';
+export type ProxySource = 'config' | 'env' | 'macos-system' | 'windows-system' | 'none';
 
 export interface ProxyStatus {
   active: boolean;

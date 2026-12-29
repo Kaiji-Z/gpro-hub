@@ -158,7 +158,7 @@ export async function googleJsonFetch<T>(
       message: isTimeout
         ? `Request to Google ${service} timed out after ${Math.round(timeoutMs / 1000)}s.`
         : `Unable to reach Google ${service}: ${e.message || 'network error'}`,
-      hint: 'Check your macOS system proxy or set GPRO_HUB_PROXY (for example http://127.0.0.1:7890).',
+      hint: 'Check your system proxy (macOS Network settings / Windows Internet Options) or set GPRO_HUB_PROXY (for example http://127.0.0.1:7890).',
     });
   }
 

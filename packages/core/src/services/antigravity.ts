@@ -1,4 +1,4 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFileCompat, crossSpawn, terminateProcess } from '../net/exec.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -273,13 +273,37 @@ export function parseAntigravityUsage(rawOutput: string): AntigravityUsage {
   };
 }
 
+/**
+ * Directories where GUI-launched processes (Tauri sidecar) may not see user-installed
+ * CLIs such as `agy` or Node version managers, because desktop apps inherit a stale PATH.
+ * Only existing directories are appended so PATH stays clean.
+ */
 function getEnrichedPath(): string {
   const home = os.homedir();
-  const extras = [
+  const env = process.env;
+  const windowsDirs = [
+    env.APPDATA ? path.join(env.APPDATA, 'npm') : null,
+    env.ProgramFiles ? path.join(env.ProgramFiles, 'nodejs') : null,
+    env['ProgramFiles(x86)'] ? path.join(env['ProgramFiles(x86)'], 'nodejs') : null,
+    env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'Programs', 'Antigravity', 'bin') : null,
+    env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'Antigravity', 'bin') : null,
+    env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'Volta', 'bin') : null,
+    env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links') : null,
+    path.join(home, '.antigravity', 'bin'),
+    path.join(home, 'scoop', 'shims'),
+  ];
+  const unixDirs = [
     path.join(home, '.local', 'bin'),
+    path.join(home, '.npm-global', 'bin'),
+    path.join(home, '.volta', 'bin'),
+    path.join(home, '.local', 'share', 'fnm', 'aliases', 'default', 'bin'),
     '/opt/homebrew/bin',
     '/usr/local/bin',
+    '/snap/bin',
   ];
+  const extras = (process.platform === 'win32' ? windowsDirs : unixDirs).filter(
+    (dir): dir is string => dir !== null && fs.existsSync(dir)
+  );
   const current = process.env.PATH ?? '';
   const merged = [...extras, ...current.split(path.delimiter).filter(Boolean)];
   return Array.from(new Set(merged)).join(path.delimiter);
@@ -292,7 +316,7 @@ export async function probeAntigravityUsage(options: {
   const { timeoutMs = 8000, binPath = 'agy' } = options;
 
   return await new Promise<AntigravityUsage>((resolve) => {
-    execFile(
+    execFileCompat(
       binPath,
       ['--print', '/usage', '--output-format', 'json'],
       {
@@ -331,7 +355,7 @@ export async function listAntigravityModels(options: {
 } = {}): Promise<AntigravityModelInfo[]> {
   const { timeoutMs = 20_000, binPath = 'agy' } = options;
   return await new Promise<AntigravityModelInfo[]>((resolve, reject) => {
-    execFile(
+    execFileCompat(
       binPath,
       ['models'],
       {
@@ -361,7 +385,7 @@ export async function getAntigravityRemoteStatus(options: {
 } = {}): Promise<AntigravityRemoteStatus> {
   const { timeoutMs = 20_000, binPath = 'agy' } = options;
   return await new Promise<AntigravityRemoteStatus>((resolve) => {
-    execFile(
+    execFileCompat(
       binPath,
       ['remote-control', 'status'],
       {
@@ -443,9 +467,10 @@ export async function runAntigravityRemoteAgent(
     let stdout = '';
     let stderr = '';
 
-    const child = spawn(binPath, args, {
+    const child = crossSpawn(binPath, args, {
       env: { ...process.env, PATH: getEnrichedPath() },
       stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
     });
 
     const clearTimers = () => {
@@ -457,12 +482,7 @@ export async function runAntigravityRemoteAgent(
       if (settled) return;
       settled = true;
       clearTimers();
-      try {
-        child.kill('SIGTERM');
-        setTimeout(() => child.kill('SIGKILL'), 1000).unref?.();
-      } catch {
-        // Ignore kill failures on already-exited processes.
-      }
+      terminateProcess(child);
       reject(new Error(sanitizeAgyOutput(message)));
     };
 

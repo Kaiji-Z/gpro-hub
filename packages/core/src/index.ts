@@ -7,9 +7,11 @@ export {
   getProxyStatus,
   initProxySupport,
   parseScutilProxyOutput,
+  parseWindowsProxyOutput,
   proxyFetch,
   sanitizeProxyUrl,
 } from './net/proxy.js';
+export { crossSpawn, execFileCompat, terminateProcess } from './net/exec.js';
 export * from './auth/oauth.js';
 export { GoogleApiError, NeedsReauthError, isInsufficientScopeResponse, sanitizeErrorResponseBody } from './services/http.js';
 export {

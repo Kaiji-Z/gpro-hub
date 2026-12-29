@@ -15,11 +15,13 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "cross-spawn": "^7.1.2",
     "google-auth-library": "^11.4.1",
     "undici": "^7.30.5",
     "zod": "^3.25.0"
   },
   "devDependencies": {
+    "@types/cross-spawn": "^6.0.6",
     "@types/node": "^26.6.12",
     "typescript": "^5.9.3"
   }

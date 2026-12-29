@@ -83,11 +83,64 @@ function defaultScutilRunner(): string | null {
   }
 }
 
+/**
+ * Parse Windows `reg query "HKCU\...\Internet Settings" /v ProxyEnable` (+ `/v ProxyServer`)
+ * output and return a `host:port` proxy when manual proxying is enabled.
+ * Handles per-protocol values such as `http=127.0.0.1:7890;https=127.0.0.1:7890`.
+ * SOCKS-only proxies return null because the undici dispatcher here speaks HTTP proxies.
+ */
+export function parseWindowsProxyOutput(raw: string): string | null {
+  if (!raw) return null;
+  const values = new Map<string, string>();
+  for (const line of raw.split(/\r?\n/)) {
+    const match = line.match(/^\s*([A-Za-z0-9_]+)\s+REG_[A-Z_]+\s+(.+?)\s*$/);
+    if (match) {
+      values.set(match[1], match[2]);
+    }
+  }
+
+  if (values.get('ProxyEnable') !== '0x1') return null;
+  const server = values.get('ProxyServer')?.trim();
+  if (!server) return null;
+
+  const pick = server.includes('=')
+    ? Object.fromEntries(
+        server
+          .split(';')
+          .map((part) => part.split('='))
+          .map(([scheme, address]) => [scheme.trim().toLowerCase(), address?.trim() ?? ''])
+      )
+    : null;
+  const candidate = pick ? (pick.https || pick.http || '') : server;
+  if (!candidate || /^socks/i.test(candidate)) return null;
+
+  return candidate.replace(/^https?:\/\//i, '');
+}
+
+function defaultRegRunner(): string | null {
+  const key = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings';
+  const query = (valueName: string): string => {
+    try {
+      return execFileSync('reg', ['query', key, '/v', valueName], {
+        timeout: 2000,
+        encoding: 'utf8',
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+    } catch {
+      return '';
+    }
+  };
+  const combined = query('ProxyEnable') + query('ProxyServer');
+  return combined.trim() ? combined : null;
+}
+
 export function detectSystemProxy(options: {
   configProxyUrl?: string;
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
   scutilRunner?: () => string | null;
+  regRunner?: () => string | null;
 } = {}): ProxyStatus {
   const env = options.env ?? process.env;
   const platform = options.platform ?? process.platform;
@@ -124,6 +177,13 @@ export function detectSystemProxy(options: {
     if (status) return status;
   }
 
+  if (platform === 'win32') {
+    const raw = (options.regRunner ?? defaultRegRunner)();
+    const fromReg = raw ? parseWindowsProxyOutput(raw) : null;
+    const status = normalize(fromReg, 'windows-system');
+    if (status) return status;
+  }
+
   return {
     active: false,
     url: null,
@@ -134,7 +194,8 @@ export function detectSystemProxy(options: {
 
 /**
  * Configure Node/undici global fetch dispatcher and env vars so Google API and OAuth
- * calls respect explicit config, environment variables, or macOS system proxy settings.
+ * calls respect explicit config, environment variables, or the OS proxy settings
+ * (macOS `scutil`, Windows Internet Settings registry).
  * Loopback addresses (127.0.0.1, localhost, ::1) are always bypassed.
  */
 export function initProxySupport(configProxyUrl?: string): ProxyStatus {

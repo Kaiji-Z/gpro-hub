@@ -547,7 +547,7 @@ export async function startLoopbackOAuthFlow(options: {
       const message = err instanceof Error ? err.message : 'Token exchange failed';
       const isNetworkIssue = /timeout|abort|fetch failed|econn|network|enotfound/i.test(message);
       const userHint = isNetworkIssue
-        ? 'Unable to reach Google OAuth server — check your macOS system proxy or set GPRO_HUB_PROXY (for example http://127.0.0.1:7890) and try again.'
+        ? 'Unable to reach Google OAuth server — check your system proxy (macOS Network settings / Windows Internet Options) or set GPRO_HUB_PROXY (for example http://127.0.0.1:7890) and try again.'
         : 'Token exchange failed. Check client_secret.json and try again.';
       res.writeHead(isNetworkIssue ? 504 : 500, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(renderCallbackHtml(false, userHint));
