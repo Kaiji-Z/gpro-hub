@@ -1,7 +1,10 @@
 import {
+  Bot,
   CheckCircle2,
   ChevronDown,
   Circle,
+  Copy,
+  Download,
   ExternalLink,
   Info,
   KeyRound,
@@ -60,6 +63,7 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
   const [secretText, setSecretText] = useState('');
   const [showPaste, setShowPaste] = useState(false);
   const [showVaultDetail, setShowVaultDetail] = useState(false);
+  const [showAgentGuide, setShowAgentGuide] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   // Default to workspace (6 core APIs) so users are never blocked by Notebook preview API access.
   const [preset, setPreset] = useState<'workspace' | 'all' | 'notebook' | 'core'>('workspace');
@@ -147,6 +151,45 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
     }
   };
 
+  const handleImportDownloads = async () => {
+    setBusy(true);
+    try {
+      const res = await api.importClientSecretFromDownloads(false);
+      if (res.projectId) {
+        setProjectId(res.projectId);
+      }
+      await onRefresh();
+      onNotify(
+        lang === 'zh'
+          ? `已从下载目录安全导入（项目：${res.projectId || '已识别'}）${res.removedSource ? '，原文件已清理' : ''}`
+          : `Imported securely from Downloads (${res.projectId || 'ok'})${res.removedSource ? ', source removed' : ''}`
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const agentPromptText =
+    lang === 'zh'
+      ? [
+          '请帮我用零密钥窥探方式安全配置 gpro-hub（严格遵守隐私边界）：',
+          '1. 若浏览器导入态失效，请停下来让我亲手原生登录 Google；不要索要或记录密码。',
+          '2. 创建免费 Google Cloud 项目 gpro-hub（跳过结算/试用提示），用 enableflow 一次性开启 6 个核心 API（gmail, calendar-json, drive, docs, tasks, people）以及免费的 notebook.googleapis.com。',
+          '3. 填写 OAuth 同意屏幕前 3 步，到「我同意 Google API 服务：用户数据政策」复选框时停下来由我本人勾选；若发布应用要求品牌链接，改为在 Audience → Test users 添加我自己的 Gmail。',
+          '4. 创建「桌面应用 / Desktop app」客户端（如出现 AI-powered agent 勾选框请勾选）。切勿截图或读取弹窗里的 client_secret！停下来让我亲手点「Download JSON → OK」。',
+          '5. 我下载完成后，请运行 `gpro-hub setup import-downloads --json` 盲导入并清理下载目录，再调用本地授权接口帮我打开 Chrome 同意页，停在最终「允许 / Allow」按钮前由我本人确认。',
+        ].join('\n')
+      : [
+          'Please safely configure gpro-hub using the zero-secret agent protocol:',
+          '1. If the browser session is signed out, pause for me to sign in natively to Google; never ask for passwords.',
+          '2. Create a free Google Cloud project named gpro-hub (skip billing/trial prompts) and batch-enable the 6 core APIs (gmail, calendar-json, drive, docs, tasks, people) plus notebook.googleapis.com.',
+          '3. Complete the first 3 steps of OAuth consent setup and stop before the User Data Policy checkbox for me to check personally. If Publish asks for branding URLs, add my Gmail under Audience → Test users instead.',
+          '4. Create a Desktop app OAuth client (tick "AI-powered agent" if shown). NEVER screenshot or read the secret dialog! Pause for me to click Download JSON → OK.',
+          '5. Once downloaded, run `gpro-hub setup import-downloads --json` to blindly import into ~/.gpro-hub (0600) and remove the Downloads copy, then open the Chrome consent URL and stop before Allow.',
+        ].join('\n');
+
   const handleSaveJules = async () => {
     if (!julesKey.trim()) return;
     setBusy(true);
@@ -189,6 +232,78 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
           </div>
         ))}
       </div>
+
+      {/* Zero-Secret Agent Auto-Setup Banner */}
+      <section className="surface-panel p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setShowAgentGuide((v) => !v)}
+            className="flex items-center gap-2.5 text-left cursor-pointer min-w-0"
+          >
+            <div
+              className="w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0"
+              style={{ backgroundColor: 'var(--svc-jules-tint)', color: 'var(--svc-jules-ink)' }}
+            >
+              <Bot size={17} aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[15px] font-semibold flex items-center gap-1.5">
+                {lang === 'zh' ? '让 AI 助理安全代配（零密钥窥探）' : 'Let Your AI Agent Set It Up Safely'}
+                <ChevronDown
+                  size={15}
+                  aria-hidden="true"
+                  className={`transition-transform ${showAgentGuide ? 'rotate-180' : ''}`}
+                />
+              </div>
+              <div className="text-[12.5px]" style={{ color: 'var(--ink-secondary)' }}>
+                {lang === 'zh'
+                  ? '把繁琐的云端表单交给 Orca / Claude Code / Antigravity，关键同意与密钥由本人亲手点。'
+                  : 'Automate tedious Console forms while keeping sign-in, policies, and JSON downloads strictly in your hands.'}
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={async () => {
+              await navigator.clipboard.writeText(agentPromptText);
+              onNotify(lang === 'zh' ? '已复制安全代配提示词' : 'Copied safe agent setup prompt');
+            }}
+            className="btn-secondary shrink-0"
+          >
+            <Copy size={13} aria-hidden="true" />
+            {lang === 'zh' ? '复制安全代配提示词' : 'Copy safe setup prompt'}
+          </button>
+        </div>
+
+        {showAgentGuide && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-2 hairline-t">
+            <div className="surface-inset p-4 space-y-2 text-[13px]">
+              <div className="font-semibold" style={{ color: 'var(--svc-jules-ink)' }}>
+                {lang === 'zh' ? 'Agent 自动代劳' : 'Agent automates'}
+              </div>
+              <ul className="m-0 pl-4 space-y-1" style={{ color: 'var(--ink-secondary)' }}>
+                <li>{lang === 'zh' ? '新建免费 Google Cloud 项目' : 'Creates free Google Cloud project'}</li>
+                <li>{lang === 'zh' ? '一键开启 6+1 个 API（含免绑卡 Notebook）' : 'Batch-enables 6+1 APIs (incl. free Notebook)'}</li>
+                <li>{lang === 'zh' ? '填 OAuth 同意屏幕前 3 步与添加测试用户' : 'Fills consent basics and adds Test user'}</li>
+                <li>{lang === 'zh' ? '创建桌面客户端、盲导入 JSON、检测系统代理' : 'Creates Desktop client, blind-imports JSON, checks proxy'}</li>
+              </ul>
+            </div>
+            <div className="surface-inset p-4 space-y-2 text-[13px]">
+              <div className="font-semibold" style={{ color: 'var(--svc-drive-ink)' }}>
+                {lang === 'zh' ? '仅由本人亲手点击（零密钥窥探）' : 'You click personally (zero secret exposure)'}
+              </div>
+              <ul className="m-0 pl-4 space-y-1" style={{ color: 'var(--ink-secondary)' }}>
+                <li>{lang === 'zh' ? '原生登录 Google 账号' : 'Native Google sign-in'}</li>
+                <li>{lang === 'zh' ? '勾选「用户数据政策」复选框' : 'Check User Data Policy checkbox'}</li>
+                <li>{lang === 'zh' ? '弹窗中亲手点「下载 JSON → 确定」' : 'Click Download JSON → OK in dialog'}</li>
+                <li>{lang === 'zh' ? '最终 OAuth 权限页面点「允许」' : 'Click Allow on final consent screen'}</li>
+              </ul>
+            </div>
+          </div>
+        )}
+      </section>
 
       {/* Step 1: Zero-Guesswork 1.1 -> 1.4 Click-by-Click Walkthrough */}
       <section className="surface-panel p-5 sm:p-6">
@@ -602,6 +717,23 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
           </span>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleImportDownloads()}
+            className="btn-primary h-10 px-4 shrink-0"
+          >
+            <Download size={15} aria-hidden="true" />
+            {lang === 'zh' ? '一键从「下载」文件夹安全导入' : 'Import from Downloads safely'}
+          </button>
+          <span className="text-[12.5px]" style={{ color: 'var(--ink-muted)' }}>
+            {lang === 'zh'
+              ? '自动查找最新 client_secret*.json，保存后立即清理原文件'
+              : 'Finds newest client_secret*.json, saves (0600), and removes the Downloads copy'}
+          </span>
+        </div>
+
         <label
           onDragOver={(e) => {
             e.preventDefault();
@@ -804,11 +936,21 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
             {lang === 'zh' ? '查看本机安全存储详情' : 'View local storage details'}
           </button>
           {showVaultDetail && (
-            <div className="surface-inset mt-2 p-3.5 text-[12px] space-y-1" style={{ color: 'var(--ink-secondary)' }}>
+            <div className="surface-inset mt-2 p-3.5 text-[12px] space-y-1.5" style={{ color: 'var(--ink-secondary)' }}>
               <div>{setup.vault.vaultDir}</div>
               <div>
                 {lang === 'zh' ? '目录权限：' : 'Folder permissions: '}
                 {setup.vault.dirMode ?? 'pending'} ({setup.vault.dirSecure ? 'OK' : 'Check'})
+              </div>
+              <div>
+                {lang === 'zh' ? '系统代理：' : 'System proxy: '}
+                {setup.proxy?.active && setup.proxy.url
+                  ? lang === 'zh'
+                    ? `已自动识别 ${setup.proxy.url}（${setup.proxy.source}）`
+                    : `${setup.proxy.url} (${setup.proxy.source})`
+                  : lang === 'zh'
+                    ? '直连（未检测到系统代理）'
+                    : 'Direct (no proxy detected)'}
               </div>
               <div>
                 {lang === 'zh' ? 'Antigravity 命令行：' : 'Antigravity CLI: '}

@@ -57,6 +57,7 @@ import type {
   TaskItem,
   TaskList,
 } from './types.js';
+import { getProxyStatus, initProxySupport } from './net/proxy.js';
 import {
   checkVaultPermissions,
   clearTokens,
@@ -71,6 +72,7 @@ import {
   saveJulesKey,
   updateConfig,
 } from './vault/index.js';
+import { importClientSecretFromDownloads as blindImportDownloads } from './vault/importDownloads.js';
 
 export interface HubClientOptions {
   mode?: HubModeOption;
@@ -85,6 +87,7 @@ export class HubClient {
 
   constructor(options: HubClientOptions = {}) {
     this.vaultDir = getVaultDir(options.vaultDir);
+    initProxySupport(readConfig(this.vaultDir).proxyUrl);
     this.demoStore = new DemoStore(this.vaultDir);
     if (options.mode === 'demo' || options.mode === 'live') {
       this.modeOverride = options.mode;
@@ -126,14 +129,18 @@ export class HubClient {
     const vault = checkVaultPermissions(this.vaultDir);
     const flow = getFlowStatus(this.vaultDir);
     const antigravity = await probeAntigravityUsage({ timeoutMs: 5000 });
+    const proxy = initProxySupport(config.proxyUrl);
     const mode = this.getMode();
+    const canUseLive = this.canUseLive();
+    const oauthConnected = Boolean(tokens?.access_token || tokens?.refresh_token);
+    const useLiveSnippet = canUseLive || oauthConnected;
 
     const mcpJson = JSON.stringify(
       {
         mcpServers: {
           'gpro-hub': {
             command: 'gpro-hub',
-            args: ['mcp', mode === 'demo' ? '--demo' : ''].filter(Boolean),
+            args: useLiveSnippet ? ['mcp'] : ['mcp', '--demo'],
           },
         },
       },
@@ -141,10 +148,14 @@ export class HubClient {
       2
     );
 
+    const cliQuickstart = useLiveSnippet
+      ? 'gpro-hub radar --json\ngpro-hub gmail draft --to you@example.com --subject "Hi" --body "Draft" --dry-run'
+      : 'gpro-hub radar --demo --json\ngpro-hub gmail draft --to you@example.com --subject "Hi" --body "Draft" --dry-run';
+
     return {
       mode,
       preferredMode: config.preferredMode,
-      canUseLive: this.canUseLive(),
+      canUseLive,
       vault,
       clientSecret: {
         configured: Boolean(secret),
@@ -154,7 +165,7 @@ export class HubClient {
         importedAt: secret?.importedAt,
       },
       oauth: {
-        connected: Boolean(tokens?.access_token || tokens?.refresh_token),
+        connected: oauthConnected,
         email: tokens?.email,
         scopePreset: config.scopePreset,
         scopes: tokens?.scope ? tokens.scope.split(/\s+/).filter(Boolean) : SCOPE_PRESETS[config.scopePreset],
@@ -167,6 +178,7 @@ export class HubClient {
         updatedAt: jules?.updatedAt,
       },
       antigravity,
+      proxy: proxy ?? getProxyStatus(),
       flow: {
         hotfolderPath: flow.hotfolderPath,
         counts: flow.counts,
@@ -176,10 +188,18 @@ export class HubClient {
       links: GOOGLE_CLOUD_LINKS,
       integrations: {
         mcpJson,
-        cliQuickstart: 'gpro-hub radar --demo --json\ngpro-hub gmail draft --to you@example.com --subject "Hi" --body "Draft" --dry-run',
+        cliQuickstart,
         orcaSkillPath: 'skills/gpro-hub/SKILL.md',
       },
     };
+  }
+
+  importClientSecretFromDownloads(options: { downloadsDir?: string; keepSource?: boolean } = {}) {
+    return blindImportDownloads({
+      downloadsDir: options.downloadsDir,
+      keepSource: options.keepSource,
+      vaultDir: this.vaultDir,
+    });
   }
 
   importClientSecret(rawJson: string | unknown) {

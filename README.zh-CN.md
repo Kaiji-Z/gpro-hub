@@ -81,6 +81,8 @@ node packages/cli/dist/cli.js scenario morning-brief --demo --lang zh
 
 - **自带桌面 OAuth 客户端**：只需在自己的 Google Cloud 项目下载桌面端 `client_secret.json`，令牌永不经过第三方服务器，无需 CASA 安全审核。
 - **严格权限控制**：`~/.gpro-hub/` 强制 `0700` 目录权限，所有凭据 JSON 均以 `0600` 原子写入，状态接口与日志严禁回显明文密钥。
+- **自动识别系统代理**：自动读取 macOS 系统代理（`scutil --proxy`）及 `GPRO_HUB_PROXY` / `HTTPS_PROXY` / `HTTP_PROXY`（强制绕过 `127.0.0.1,localhost,::1` 回环地址），内置 20 秒超时保护，彻底告别 OAuth 回调无限转圈。
+- **零密钥窥探 Agent 代配**：支持 `gpro-hub setup import-downloads --json` 或向导一键盲导入——自动搬运 `~/Downloads` 最新 `client_secret*.json` 到 `~/.gpro-hub/`（`0600`）并删除下载副本，仅返回脱敏信息，AI 助理全程不接触密钥明文。
 - **仅监听回环地址**：本地 API 严格绑定 `127.0.0.1`（Tauri 桌面应用中使用动态空闲端口 `0`）；OAuth 回调启用 CSRF `state` 与 `S256` PKCE。
 - **Gmail 仅草稿安全护栏**：内核与 API 有意**不提供**直接发信接口，所有回复统一保存至草稿箱等待人工确认发送。
 - **无非官方爬虫**：Flow、Deep Research 网页端、NotebookLM Audio Overview 统一采用热文件夹、Drive Docs 桥接与系统浏览器深链接。

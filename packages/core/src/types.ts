@@ -14,10 +14,29 @@ export interface DriveStandardFolders {
 export interface VaultConfig {
   preferredMode: HubModeOption;
   scopePreset: ScopePreset;
+  proxyUrl?: string;
   flowHotfolderPath?: string;
   driveFolders?: DriveStandardFolders;
   language?: 'en' | 'zh';
   updatedAt: string;
+}
+
+export type ProxySource = 'config' | 'env' | 'macos-system' | 'none';
+
+export interface ProxyStatus {
+  active: boolean;
+  url: string | null;
+  source: ProxySource;
+  noProxy: string;
+}
+
+export interface ImportDownloadsResult {
+  ok: true;
+  projectId: string;
+  clientIdMasked?: string;
+  importedAt: string;
+  removedSource: boolean;
+  sourceFileName: string;
 }
 
 export interface RawClientSecretPayload {
@@ -453,6 +472,7 @@ export interface SetupStatus {
     updatedAt?: string;
   };
   antigravity: AntigravityUsage;
+  proxy: ProxyStatus;
   flow: {
     hotfolderPath: string;
     counts: { prompts: number; references: number; outputs: number };

@@ -1,3 +1,5 @@
+import { proxyFetch } from '../net/proxy.js';
+
 export class GoogleApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -22,10 +24,27 @@ export class GoogleApiError extends Error {
 
 export async function googleJsonFetch<T>(
   url: string,
-  init: RequestInit & { service: string; hintOnStatus?: Record<number, string> }
+  init: RequestInit & { service: string; timeoutMs?: number; hintOnStatus?: Record<number, string> }
 ): Promise<T> {
-  const { service, hintOnStatus, ...fetchInit } = init;
-  const response = await fetch(url, fetchInit);
+  const { service, timeoutMs = 20_000, hintOnStatus, ...fetchInit } = init;
+
+  let response: Response;
+  try {
+    response = await proxyFetch(url, { ...fetchInit, timeoutMs });
+  } catch (err) {
+    const e = err as Error & { name?: string; cause?: { code?: string } };
+    const isTimeout = e.name === 'TimeoutError' || e.name === 'AbortError';
+    throw new GoogleApiError({
+      service,
+      status: isTimeout ? 504 : 502,
+      code: isTimeout ? 'NETWORK_TIMEOUT' : e.cause?.code ?? 'NETWORK_ERROR',
+      message: isTimeout
+        ? `Request to Google ${service} timed out after ${Math.round(timeoutMs / 1000)}s.`
+        : `Unable to reach Google ${service}: ${e.message || 'network error'}`,
+      hint: 'Check your macOS system proxy or set GPRO_HUB_PROXY (for example http://127.0.0.1:7890).',
+    });
+  }
+
   const text = await response.text();
 
   if (!response.ok) {
@@ -38,7 +57,6 @@ export async function googleJsonFetch<T>(
       if (json.error?.message) parsedMessage = json.error.message;
       if (json.error?.status) parsedCode = json.error.status;
     } catch {
-      // Keep raw error snippet trimmed.
       parsedMessage = parsedMessage.slice(0, 320);
     }
 

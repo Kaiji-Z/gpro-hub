@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHubClient, type HubClient } from '@gpro-hub/core';
+import { createHubClient, initProxySupport, type HubClient } from '@gpro-hub/core';
 import { startHttpServer } from '@gpro-hub/server';
 import { Command } from 'commander';
 import { runMcpStdioServer } from './mcp.js';
@@ -35,6 +35,7 @@ function getGlobalOptions(cmd: Command): { demo: boolean; json: boolean; vault?:
 }
 
 function makeHub(cmd: Command): HubClient {
+  initProxySupport();
   const opts = getGlobalOptions(cmd);
   return createHubClient({
     mode: opts.demo ? 'demo' : 'auto',
@@ -75,6 +76,7 @@ program
   .option('--port <number>', 'Port to listen on', '4776')
   .option('--no-open', 'Do not auto-open the browser')
   .action(async (opts, cmd) => {
+    initProxySupport();
     const g = getGlobalOptions(cmd);
     const staticDir = findDefaultWebDist();
     const server = await startHttpServer({
@@ -101,6 +103,7 @@ program
   .option('--sidecar', 'Print machine-readable ready JSON line on stdout')
   .option('--static-dir <dir>', 'Optional static frontend directory')
   .action(async (opts, cmd) => {
+    initProxySupport();
     const g = getGlobalOptions(cmd);
     await startHttpServer({
       port: Number(opts.port),
@@ -115,6 +118,7 @@ program
   .command('mcp')
   .description('Run stdio MCP server for Orca, Claude Code, Cursor, or Antigravity')
   .action(async (_opts, cmd) => {
+    initProxySupport();
     const g = getGlobalOptions(cmd);
     await runMcpStdioServer({ demo: g.demo, vaultDir: g.vault });
   });
@@ -165,6 +169,7 @@ setupCmd
     const lines = [
       `Vault: ${status.vault.vaultDir} (mode: ${status.vault.dirMode ?? 'not created yet'}, secure: ${status.vault.dirSecure})`,
       `Mode: ${status.mode} (canUseLive: ${status.canUseLive})`,
+      `Proxy: ${status.proxy.active ? `${status.proxy.url} (${status.proxy.source})` : 'none (direct)'}`,
       `client_secret.json: ${status.clientSecret.configured ? `configured (${status.clientSecret.projectId || 'project?'})` : 'missing'}`,
       `Google OAuth: ${status.oauth.connected ? `connected (${status.oauth.email ?? 'signed in'})` : 'not connected'}`,
       `Jules API Key: ${status.jules.configured ? `configured (${status.jules.apiKeyMasked})` : 'not configured'}`,
@@ -172,6 +177,24 @@ setupCmd
       `Flow Hotfolder: ${status.flow.hotfolderPath}`,
     ];
     printOutput(cmd, status, lines.join('\n'));
+  });
+
+setupCmd
+  .command('import-downloads')
+  .description('Blindly import newest client_secret*.json from ~/Downloads into vault (0600) and remove source')
+  .option('--keep-source', 'Keep original file in Downloads instead of removing it')
+  .option('--downloads <dir>', 'Override Downloads directory path')
+  .action((opts, cmd) => {
+    const hub = makeHub(cmd);
+    const result = hub.importClientSecretFromDownloads({
+      keepSource: Boolean(opts.keepSource),
+      downloadsDir: opts.downloads,
+    });
+    printOutput(
+      cmd,
+      result,
+      `Imported ${result.sourceFileName} (project: ${result.projectId || 'unknown'}, clientId: ${result.clientIdMasked ?? 'masked'}, removedSource: ${result.removedSource})`
+    );
   });
 
 // ---- Gmail ----

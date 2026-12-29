@@ -133,6 +133,8 @@ Drop [`skills/gpro-hub/SKILL.md`](./skills/gpro-hub/SKILL.md) into Orca, Claude 
 
 - **Bring Your Own Desktop OAuth Client**: Download a `client_secret.json` (`installed` Desktop app) from your own Google Cloud project — your tokens never pass through any vendor backend and require no CASA audit.
 - **Strict File Permissions**: `~/.gpro-hub/` is enforced `0700`; `config.json`, `client_secret.json`, `tokens.json`, `jules.json`, and `flow_state.json` are written atomically with `0600`.
+- **Automatic System Proxy Detection**: Automatically reads macOS `scutil --proxy` and `GPRO_HUB_PROXY` / `HTTPS_PROXY` / `HTTP_PROXY` (always bypassing `127.0.0.1,localhost,::1` so loopback OAuth never loops through the proxy) with explicit 20s network timeouts.
+- **Zero-Secret Agent Auto-Setup**: Run `gpro-hub setup import-downloads --json` (or click the button in the Setup Wizard) to blindly move the newest `client_secret*.json` from `~/Downloads` into `~/.gpro-hub/` (`0600`), delete the Downloads copy, and return only masked metadata so AI agents never see raw secrets.
 - **Loopback Only**: The local HTTP API binds exclusively to `127.0.0.1` (ephemeral port `0` inside the Tauri 2 desktop app). OAuth callback uses CSRF `state` + `S256` PKCE.
 - **Draft-Only Gmail Rail**: There is intentionally **no** send-email method or endpoint. Drafts are saved to Gmail Drafts for human review.
 - **No Unofficial Scraping**: Products without public APIs (Google Flow, Deep Research UI, NotebookLM Audio Overviews) use clean local hotfolders, Drive Docs bridges, and system browser deep links.

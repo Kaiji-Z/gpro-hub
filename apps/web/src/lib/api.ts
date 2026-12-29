@@ -196,6 +196,12 @@ export interface SetupStatus {
     apiKeyMasked?: string;
   };
   antigravity: AntigravityUsage;
+  proxy?: {
+    active: boolean;
+    url: string | null;
+    source: 'config' | 'env' | 'macos-system' | 'none';
+    noProxy: string;
+  };
   flow: {
     hotfolderPath: string;
     counts: { prompts: number; references: number; outputs: number };
@@ -262,6 +268,19 @@ export class ApiClient {
       '/api/setup/client-secret',
       { method: 'POST', body: JSON.stringify({ json }) }
     );
+  }
+  importClientSecretFromDownloads(keepSource = false) {
+    return this.request<{
+      ok: true;
+      projectId: string;
+      clientIdMasked?: string;
+      importedAt: string;
+      removedSource: boolean;
+      sourceFileName: string;
+    }>('/api/setup/import-downloads', {
+      method: 'POST',
+      body: JSON.stringify({ keepSource }),
+    });
   }
   startOAuth(preset: 'core' | 'workspace' | 'notebook' | 'all') {
     return this.request<{ authUrl: string; redirectUri: string }>('/api/setup/oauth/start', {

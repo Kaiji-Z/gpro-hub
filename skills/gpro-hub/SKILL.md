@@ -16,9 +16,19 @@ description: Local-First Google AI Pro Command Center skill. Use when the user a
 ## Quick Diagnostics
 ```bash
 gpro-hub setup check --json
-gpro-hub radar --json          # add --demo if unconfigured
-gpro-hub usage --json          # reads local agy --print "/usage" --output-format json
+gpro-hub setup import-downloads --json   # blindly imports ~/Downloads/client_secret*.json -> 0600 vault & deletes source
+gpro-hub radar --json                    # add --demo if unconfigured
+gpro-hub usage --json                    # reads local agy --print "/usage" --output-format json
 ```
+
+## Zero-Secret Agent Auto-Setup Protocol
+When helping a user connect their real Google account, follow these strict boundaries:
+1. **Native Google sign-in**: If the browser session is signed out, pause for the human to sign in natively. Never ask for passwords.
+2. **Batch API enablement**: Create a free `gpro-hub` project (skip billing/trial prompts) and enable the 6 core APIs (`gmail`, `calendar-json`, `drive`, `docs`, `tasks`, `people`) plus free `notebook.googleapis.com` via `enableflow`.
+3. **Consent policy boundary**: Fill OAuth consent basics and stop before the User Data Policy checkbox so the human checks it personally. If Publish demands branding URLs, add the user's Gmail under `Audience -> Test users` instead.
+4. **No secret peeking**: Create a `Desktop app` client (tick `AI-powered agent` if shown). **NEVER** screenshot, snapshot, or read the secret dialog or raw `client_secret*.json` / `tokens.json` files. Pause for the human to click `Download JSON -> OK`.
+5. **Blind import & loopback authorize**: Run `gpro-hub setup import-downloads --json` (returns masked metadata only, removes the Downloads copy by default), open the loopback consent URL, and stop before the final `Allow` click.
+6. **System proxy awareness**: `gpro-hub` auto-detects macOS system proxy (`scutil --proxy`) and `HTTPS_PROXY`/`GPRO_HUB_PROXY` with automatic `127.0.0.1,localhost,::1` bypass. Check `setup check --json` if OAuth times out.
 
 ## Core CLI Commands
 - **Gmail (draft-only)**: `gpro-hub gmail search "is:unread" --json`, `gpro-hub gmail read <id> --json`, `gpro-hub gmail draft --to <a> --subject <s> --body <b> [--dry-run]`

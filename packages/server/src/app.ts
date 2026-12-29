@@ -137,6 +137,21 @@ export function createServerApp(options: CreateServerAppOptions): Hono {
     return c.json(hub.importClientSecret(payload));
   });
 
+  app.post('/api/setup/import-downloads', async (c) => {
+    const schema = z.object({
+      keepSource: z.boolean().optional(),
+      downloadsDir: z.string().min(1).optional(),
+    });
+    const raw = await c.req.json().catch(() => ({}));
+    const body = schema.parse(raw);
+    return c.json(
+      hub.importClientSecretFromDownloads({
+        keepSource: body.keepSource,
+        downloadsDir: body.downloadsDir,
+      })
+    );
+  });
+
   app.post('/api/setup/oauth/start', async (c) => {
     const schema = z.object({
       preset: z.enum(['core', 'workspace', 'notebook', 'all']).optional(),

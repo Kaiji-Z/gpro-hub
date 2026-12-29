@@ -117,5 +117,44 @@ describe('@gpro-hub/server HTTP API', () => {
     expect(statusRes.status).toBe(200);
     expect(statusText).not.toContain(rawSecret);
     expect(statusText).not.toContain(rawJulesKey);
+
+    const statusJson = JSON.parse(statusText);
+    expect(statusJson.proxy).toBeDefined();
+    expect(statusJson.integrations.mcpJson).not.toContain('--demo');
+    expect(statusJson.integrations.cliQuickstart).not.toContain('--demo');
+  });
+
+  it('blindly imports client_secret*.json via POST /api/setup/import-downloads without leaking secrets', async () => {
+    const vault = makeTmp();
+    const downloads = makeTmp();
+    const rawSecret = 'GOCSPX-ROUTE-SECRET-XYZ789';
+    const filePath = path.join(downloads, 'client_secret_route.json');
+    fs.writeFileSync(
+      filePath,
+      JSON.stringify({
+        installed: {
+          client_id: '555-route.apps.googleusercontent.com',
+          project_id: 'route-proj-01',
+          client_secret: rawSecret,
+        },
+      })
+    );
+
+    const hub = createHubClient({ mode: 'demo', vaultDir: vault });
+    const app = createServerApp({ hub });
+
+    const res = await app.request('/api/setup/import-downloads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ downloadsDir: downloads }),
+    });
+    const text = await res.text();
+    expect(res.status).toBe(200);
+    expect(text).not.toContain(rawSecret);
+    const json = JSON.parse(text);
+    expect(json.ok).toBe(true);
+    expect(json.projectId).toBe('route-proj-01');
+    expect(json.removedSource).toBe(true);
+    expect(fs.existsSync(filePath)).toBe(false);
   });
 });

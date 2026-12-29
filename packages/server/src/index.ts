@@ -1,4 +1,4 @@
-import { createHubClient, type HubClient, type HubModeOption } from '@gpro-hub/core';
+import { createHubClient, initProxySupport, type HubClient, type HubModeOption } from '@gpro-hub/core';
 import { serve } from '@hono/node-server';
 import type { AddressInfo } from 'node:net';
 import { createServerApp } from './app.js';
@@ -34,6 +34,7 @@ export async function startHttpServer(options: StartServerOptions = {}): Promise
     registerSignalHandlers = true,
   } = options;
 
+  initProxySupport();
   const hub = createHubClient({ mode, vaultDir });
   const app = createServerApp({ hub, staticDir });
 

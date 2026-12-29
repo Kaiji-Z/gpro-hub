@@ -1,5 +1,15 @@
 export * from './types.js';
 export * from './vault/index.js';
+export { importClientSecretFromDownloads } from './vault/importDownloads.js';
+export {
+  detectSystemProxy,
+  ensureLocalNoProxy,
+  getProxyStatus,
+  initProxySupport,
+  parseScutilProxyOutput,
+  proxyFetch,
+  sanitizeProxyUrl,
+} from './net/proxy.js';
 export * from './auth/oauth.js';
 export { GoogleApiError } from './services/http.js';
 export { parseAntigravityUsage, probeAntigravityUsage } from './services/antigravity.js';

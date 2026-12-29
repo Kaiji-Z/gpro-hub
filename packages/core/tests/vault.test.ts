@@ -13,6 +13,7 @@ import {
   saveJulesKey,
   saveTokens,
 } from '../src/vault/index.js';
+import { importClientSecretFromDownloads } from '../src/vault/importDownloads.js';
 
 const tmpDirs: string[] = [];
 
@@ -82,5 +83,59 @@ describe('vault permissions & secret handling', () => {
     expect(maskSecret('GOCSPX-super-secret-value')).toBe('GOCS...alue');
     expect(maskSecret('short')).toBe('****');
     expect(maskSecret(undefined)).toBeUndefined();
+  });
+
+  it('blindly imports newest client_secret*.json from Downloads, enforces 0600, deletes source, and masks output', () => {
+    const vault = path.join(makeTmpVault(), '.gpro-hub');
+    const downloads = makeTmpVault();
+    const olderSecret = 'GOCSPX-OLDER-SECRET-000';
+    const newerSecret = 'GOCSPX-NEWER-SECRET-999';
+
+    const olderPath = path.join(downloads, 'client_secret_old.apps.googleusercontent.com.json');
+    const newerPath = path.join(downloads, 'client_secret_new.apps.googleusercontent.com.json');
+    fs.writeFileSync(
+      olderPath,
+      JSON.stringify({
+        installed: {
+          client_id: '111-old.apps.googleusercontent.com',
+          project_id: 'old-proj',
+          client_secret: olderSecret,
+        },
+      })
+    );
+    fs.utimesSync(olderPath, new Date(1_700_000_000_000), new Date(1_700_000_000_000));
+
+    fs.writeFileSync(
+      newerPath,
+      JSON.stringify({
+        installed: {
+          client_id: '222-new.apps.googleusercontent.com',
+          project_id: 'new-proj-42',
+          client_secret: newerSecret,
+        },
+      })
+    );
+    fs.utimesSync(newerPath, new Date(1_800_000_000_000), new Date(1_800_000_000_000));
+
+    // keepSource: true preserves Downloads copy
+    const kept = importClientSecretFromDownloads({ downloadsDir: downloads, vaultDir: vault, keepSource: true });
+    expect(kept.ok).toBe(true);
+    expect(kept.projectId).toBe('new-proj-42');
+    expect(kept.removedSource).toBe(false);
+    expect(fs.existsSync(newerPath)).toBe(true);
+    expect(JSON.stringify(kept)).not.toContain(newerSecret);
+
+    // Default removes source file
+    const moved = importClientSecretFromDownloads({ downloadsDir: downloads, vaultDir: vault });
+    expect(moved.ok).toBe(true);
+    expect(moved.sourceFileName).toBe('client_secret_new.apps.googleusercontent.com.json');
+    expect(moved.removedSource).toBe(true);
+    expect(fs.existsSync(newerPath)).toBe(false);
+    expect(JSON.stringify(moved)).not.toContain(newerSecret);
+    expect(readClientSecret(vault)?.project_id).toBe('new-proj-42');
+    if (process.platform !== 'win32') {
+      const mode = (fs.statSync(path.join(vault, 'client_secret.json')).mode & 0o777).toString(8).padStart(4, '0');
+      expect(mode).toBe('0600');
+    }
   });
 });
