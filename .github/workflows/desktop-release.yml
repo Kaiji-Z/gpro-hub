@@ -94,13 +94,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
-    env:
-      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-      APPLE_ID: ${{ secrets.APPLE_ID }}
-      APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -148,13 +141,36 @@ jobs:
       - name: Import Apple code signing certificate
         if: ${{ runner.os == 'macOS' && env.APPLE_CERTIFICATE != '' }}
         uses: apple-actions/import-codesign-certs@v3
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
         with:
           p12-file-base64: ${{ secrets.APPLE_CERTIFICATE }}
           p12-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
 
-      - name: Fall back to ad-hoc signing when no Apple certificate is configured
-        if: ${{ runner.os == 'macOS' && env.APPLE_CERTIFICATE == '' }}
-        run: echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
+      # Never export empty APPLE_* values: the Tauri bundler treats a set-but-empty
+      # APPLE_CERTIFICATE as "import this p12" and a set-but-empty APPLE_ID as "notarize",
+      # both of which fail. Only forward non-empty values, or ad-hoc sign without a cert.
+      - name: Configure Apple signing and notarization
+        if: ${{ runner.os == 'macOS' }}
+        env:
+          HAS_CERT: ${{ secrets.APPLE_CERTIFICATE != '' }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -eu
+          if [ "$HAS_CERT" = "true" ]; then
+            [ -n "$APPLE_SIGNING_IDENTITY" ] && echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY" >> "$GITHUB_ENV"
+            [ -n "$APPLE_ID" ] && echo "APPLE_ID=$APPLE_ID" >> "$GITHUB_ENV"
+            [ -n "$APPLE_PASSWORD" ] && echo "APPLE_PASSWORD=$APPLE_PASSWORD" >> "$GITHUB_ENV"
+            [ -n "$APPLE_TEAM_ID" ] && echo "APPLE_TEAM_ID=$APPLE_TEAM_ID" >> "$GITHUB_ENV"
+            echo "Signing with imported certificate ($APPLE_SIGNING_IDENTITY)"
+          else
+            # Ad-hoc signature: Apple Silicon binaries must be signed to launch at all.
+            echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
+            echo "No APPLE_CERTIFICATE secret; falling back to ad-hoc signing"
+          fi
 
       - name: Build Tauri bundles (and upload to the draft release on tags)
         uses: tauri-apps/tauri-action@v0
@@ -208,7 +224,7 @@ jobs:
             const filePath = path.join('apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle', name);
             const existing = (await github.rest.repos.listReleaseAssets({ owner, repo, release_id: releaseId })).data.find((a) => a.name === name);
             if (existing) await github.rest.repos.deleteReleaseAsset({ owner, repo, asset_id: existing.id });
-            await github.rest.releases.uploadReleaseAsset({ owner, repo, release_id: releaseId, name, data: fs.readFileSync(filePath) });
+            await github.rest.repos.uploadReleaseAsset({ owner, repo, release_id: releaseId, name, data: fs.readFileSync(filePath) });
 
   publish:
     name: Publish release

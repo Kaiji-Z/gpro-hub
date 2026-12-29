@@ -69,13 +69,13 @@ fn hidden_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
 fn kill_process_tree(child: &mut Child) {
     #[cfg(target_os = "windows")]
     {
-        if let Some(pid) = child.id() {
-            let _ = hidden_command("taskkill")
-                .args(["/PID", &pid.to_string(), "/T", "/F"])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
-        }
+        // `Child::id` is `u32` on Windows and `Option<u32>` on Unix.
+        let pid = child.id();
+        let _ = hidden_command("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
     }
     let _ = child.kill();
 }
@@ -188,6 +188,7 @@ fn bundled_node_runtime(app: &tauri::AppHandle) -> Option<PathBuf> {
 
 /// Make sure the bundled Node binary is executable. Debian/AppImage packaging can strip the
 /// exec bit, and the resource dir may be root-owned, so fall back to a copy in app data.
+#[cfg_attr(not(unix), allow(unused_variables))]
 fn ensure_executable(app: &tauri::AppHandle, path: PathBuf) -> PathBuf {
     #[cfg(unix)]
     {
