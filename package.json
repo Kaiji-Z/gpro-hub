@@ -1,0 +1,26 @@
+{
+  "name": "gpro-hub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-First Google AI Pro Unified Desktop Workbench & Agent Toolkit",
+  "license": "MIT",
+  "scripts": {
+    "build": "pnpm --filter @gpro-hub/core build && pnpm --filter @gpro-hub/server build && pnpm --filter @gpro-hub/cli build && pnpm --filter @gpro-hub/web build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "vitest run",
+    "dev:web": "pnpm --filter @gpro-hub/web dev",
+    "dev:server": "pnpm --filter @gpro-hub/server dev",
+    "dev:desktop": "pnpm --filter @gpro-hub/desktop dev",
+    "build:desktop": "pnpm --filter @gpro-hub/desktop build:app",
+    "start:demo": "pnpm build && node packages/cli/dist/cli.js web --demo"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
