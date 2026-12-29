@@ -1,9 +1,73 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import type { AntigravityBucket, AntigravityRecommendation, AntigravityUsage } from '../types.js';
+import type {
+  AntigravityBucket,
+  AntigravityModelInfo,
+  AntigravityRecommendation,
+  AntigravityRemoteRunInput,
+  AntigravityRemoteRunResult,
+  AntigravityRemoteStatus,
+  AntigravityUsage,
+} from '../types.js';
 
 export const ANTIGRAVITY_REMOTE_URL = 'https://antigravity.google/';
+
+export function sanitizeAgyOutput(raw: string): string {
+  return raw
+    .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDACTED]')
+    .replace(/ya29\.[A-Za-z0-9\-._]+/g, '[REDACTED]')
+    .replace(/1\/\/[A-Za-z0-9\-._]+/g, '[REDACTED]')
+    .replace(/GOCSPX-[A-Za-z0-9\-._]+/g, '[REDACTED]')
+    .replace(/AIza[0-9A-Za-z\-_]{20,}/g, '[REDACTED]')
+    .replace(/\bsk-[A-Za-z0-9\-_]{16,}/g, '[REDACTED]')
+    .replace(
+      /("(?:access_token|refresh_token|id_token|client_secret|token|authorization|api_key|apiKey)"\s*:\s*")([^"]*)(")/gi,
+      '$1[REDACTED]$3'
+    );
+}
+
+export function inferQuotaPool(model?: string): { id: 'gemini' | '3p'; name: string } {
+  if (model && /claude|gpt|openai|anthropic|sonnet|opus/i.test(model)) {
+    return { id: '3p', name: 'Claude and GPT models' };
+  }
+  return { id: 'gemini', name: 'Gemini Models' };
+}
+
+export function parseAntigravityModels(rawOutput: string): AntigravityModelInfo[] {
+  const models: AntigravityModelInfo[] = [];
+  for (const line of sanitizeAgyOutput(rawOutput).split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || /^fetching available models/i.test(trimmed)) continue;
+    const cols = trimmed.split('\t');
+    if (cols.length >= 2) {
+      const id = cols[0].trim();
+      const displayName = cols[1].trim();
+      if (!id) continue;
+      models.push({
+        id,
+        displayName: displayName || id,
+        pool: inferQuotaPool(`${id} ${displayName}`).id,
+      });
+    }
+  }
+  return models;
+}
+
+export function parseAntigravityRemoteStatus(rawOutput: string): AntigravityRemoteStatus {
+  const clean = sanitizeAgyOutput(rawOutput).trim();
+  const statusMatch = clean.match(/Daemon status:\s*(.+)/i);
+  const instanceMatch = clean.match(/Instance name:\s*(.+)/i);
+  const daemonStatus = statusMatch?.[1]?.trim() || (clean ? clean.split(/\r?\n/)[0] : 'unknown');
+  const running = /\brunning\b/i.test(daemonStatus) && !/not running/i.test(daemonStatus);
+  return {
+    available: true,
+    running,
+    daemonStatus,
+    instanceName: instanceMatch?.[1]?.trim() || undefined,
+    raw: clean,
+  };
+}
 
 export function recommendAntigravityTier(usage: AntigravityUsage): AntigravityRecommendation {
   if (!usage.available || usage.buckets.length === 0) {
@@ -229,13 +293,236 @@ export async function probeAntigravityUsage(options: {
             reason: isMissing ? 'not_installed' : 'exec_error',
             errorMessage: isMissing
               ? 'Local agy CLI not found in PATH. Install Antigravity CLI to display live 5h/weekly quotas.'
-              : err.message,
+              : sanitizeAgyOutput(err.message),
             buckets: [],
           });
           return;
         }
-        resolve(parseAntigravityUsage(stdout));
+        resolve(parseAntigravityUsage(sanitizeAgyOutput(stdout)));
       }
     );
+  });
+}
+
+export async function listAntigravityModels(options: {
+  timeoutMs?: number;
+  binPath?: string;
+} = {}): Promise<AntigravityModelInfo[]> {
+  const { timeoutMs = 20_000, binPath = 'agy' } = options;
+  return await new Promise<AntigravityModelInfo[]>((resolve, reject) => {
+    execFile(
+      binPath,
+      ['models'],
+      {
+        timeout: timeoutMs,
+        maxBuffer: 2 * 1024 * 1024,
+        env: { ...process.env, PATH: getEnrichedPath() },
+      },
+      (err, stdout, stderr) => {
+        if (err) {
+          const code = (err as NodeJS.ErrnoException).code;
+          if (code === 'ENOENT') {
+            reject(new Error('Antigravity CLI (agy) is not installed or not in PATH. Install agy to list available models.'));
+            return;
+          }
+          reject(new Error(`agy models failed: ${sanitizeAgyOutput(stderr || err.message).trim()}`));
+          return;
+        }
+        resolve(parseAntigravityModels(stdout));
+      }
+    );
+  });
+}
+
+export async function getAntigravityRemoteStatus(options: {
+  timeoutMs?: number;
+  binPath?: string;
+} = {}): Promise<AntigravityRemoteStatus> {
+  const { timeoutMs = 20_000, binPath = 'agy' } = options;
+  return await new Promise<AntigravityRemoteStatus>((resolve) => {
+    execFile(
+      binPath,
+      ['remote-control', 'status'],
+      {
+        timeout: timeoutMs,
+        maxBuffer: 1024 * 1024,
+        env: { ...process.env, PATH: getEnrichedPath() },
+      },
+      (err, stdout, stderr) => {
+        if (err) {
+          const code = (err as NodeJS.ErrnoException).code;
+          const isMissing = code === 'ENOENT';
+          resolve({
+            available: false,
+            running: false,
+            daemonStatus: isMissing ? 'not installed' : 'error',
+            raw: sanitizeAgyOutput(stderr || err.message).trim(),
+            errorMessage: isMissing
+              ? 'Antigravity CLI (agy) is not installed or not in PATH.'
+              : sanitizeAgyOutput(err.message),
+          });
+          return;
+        }
+        resolve(parseAntigravityRemoteStatus(stdout));
+      }
+    );
+  });
+}
+
+export async function runAntigravityRemoteAgent(
+  input: AntigravityRemoteRunInput & {
+    binPath?: string;
+    usage?: AntigravityUsage;
+  }
+): Promise<AntigravityRemoteRunResult> {
+  const model = input.model?.trim() || 'default';
+  const poolInfo = inferQuotaPool(input.model);
+  const fiveHour =
+    input.usage?.buckets.find((b) => b.id === (poolInfo.id === '3p' ? '3p-5h' : 'gemini-5h'))
+      ?.remainingPercent ?? null;
+  const weekly =
+    input.usage?.buckets.find((b) => b.id === (poolInfo.id === '3p' ? '3p-weekly' : 'gemini-weekly'))
+      ?.remainingPercent ?? null;
+  const quotaPool = {
+    id: poolInfo.id,
+    name: poolInfo.name,
+    fiveHourRemainingPercent: fiveHour,
+    weeklyRemainingPercent: weekly,
+  };
+
+  if (input.dryRun) {
+    return {
+      status: 'dry_run',
+      confirmed: Boolean(input.confirm),
+      model,
+      quotaPool,
+      message: `Dry run: would invoke agy --remote-agent using ${poolInfo.name} (${fiveHour ?? '—'}% 5h / ${weekly ?? '—'}% weekly remaining).`,
+    };
+  }
+
+  const prompt = input.prompt.trim();
+  if (!prompt) {
+    throw new Error('Prompt cannot be empty.');
+  }
+
+  const binPath = input.binPath ?? 'agy';
+  const timeoutS = Math.max(1, Math.min(3600, Number(input.timeoutS) || 300));
+  const connectTimeoutMs = Math.max(100, Number(input.connectTimeoutMs) || 20_000);
+  const overallTimeoutMs = timeoutS * 1000;
+  const args = ['--remote-agent', '-p', prompt, '--output-format', 'json'];
+  if (input.model?.trim()) {
+    args.push('--model', input.model.trim());
+  }
+  args.push('--print-timeout', `${timeoutS}s`);
+
+  const startedAt = Date.now();
+  return await new Promise<AntigravityRemoteRunResult>((resolve, reject) => {
+    let settled = false;
+    let connected = false;
+    let stdout = '';
+    let stderr = '';
+
+    const child = spawn(binPath, args, {
+      env: { ...process.env, PATH: getEnrichedPath() },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    const clearTimers = () => {
+      clearTimeout(connectTimer);
+      clearTimeout(overallTimer);
+    };
+
+    const fail = (message: string) => {
+      if (settled) return;
+      settled = true;
+      clearTimers();
+      try {
+        child.kill('SIGTERM');
+        setTimeout(() => child.kill('SIGKILL'), 1000).unref?.();
+      } catch {
+        // Ignore kill failures on already-exited processes.
+      }
+      reject(new Error(sanitizeAgyOutput(message)));
+    };
+
+    const connectTimer = setTimeout(() => {
+      if (!connected) {
+        fail(`Antigravity remote-run timed out waiting for agy startup/connect after ${Math.round(connectTimeoutMs / 1000)}s.`);
+      }
+    }, connectTimeoutMs);
+    connectTimer.unref?.();
+
+    const overallTimer = setTimeout(() => {
+      fail(`Antigravity remote-run exceeded overall timeout of ${timeoutS}s.`);
+    }, overallTimeoutMs);
+    overallTimer.unref?.();
+
+    child.once('spawn', () => {
+      connected = true;
+      clearTimeout(connectTimer);
+    });
+
+    child.stdout?.on('data', (chunk: Buffer) => {
+      if (stdout.length < 4 * 1024 * 1024) {
+        stdout += chunk.toString('utf8');
+      }
+    });
+
+    child.stderr?.on('data', (chunk: Buffer) => {
+      if (stderr.length < 512 * 1024) {
+        stderr += chunk.toString('utf8');
+      }
+    });
+
+    child.once('error', (err) => {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT') {
+        fail('Antigravity CLI (agy) is not installed or not in PATH. Install agy to dispatch Remote Agents.');
+        return;
+      }
+      fail(`Failed to start agy --remote-agent: ${err.message}`);
+    });
+
+    child.once('close', (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimers();
+      const cleanOut = sanitizeAgyOutput(stdout).trim();
+      const cleanErr = sanitizeAgyOutput(stderr).trim();
+      if (code !== 0) {
+        reject(new Error(`agy --remote-agent exited with code ${code}: ${cleanErr || cleanOut || 'unknown error'}`));
+        return;
+      }
+
+      let conversationId: string | undefined;
+      let responseText = cleanOut;
+      try {
+        const parsed = JSON.parse(cleanOut) as {
+          conversation_id?: string;
+          response?: string;
+          error?: string;
+        };
+        if (parsed.error) {
+          reject(new Error(`agy --remote-agent error: ${sanitizeAgyOutput(parsed.error)}`));
+          return;
+        }
+        conversationId = parsed.conversation_id || undefined;
+        responseText = sanitizeAgyOutput(
+          typeof parsed.response === 'string' ? parsed.response : JSON.stringify(parsed)
+        );
+      } catch {
+        // Non-JSON output falls back to sanitized stdout text.
+      }
+
+      resolve({
+        status: 'succeeded',
+        confirmed: true,
+        model,
+        quotaPool,
+        conversationId,
+        response: responseText,
+        durationMs: Date.now() - startedAt,
+      });
+    });
   });
 }

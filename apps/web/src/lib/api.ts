@@ -87,7 +87,58 @@ export interface CalendarEvent {
   end: string;
   location?: string;
   description?: string;
+  meetLink?: string;
   status?: string;
+}
+
+export interface AntigravityModelInfo {
+  id: string;
+  displayName: string;
+  pool: 'gemini' | '3p';
+}
+
+export interface AntigravityRemoteStatus {
+  available: boolean;
+  running: boolean;
+  daemonStatus: string;
+  instanceName?: string;
+  raw: string;
+  errorMessage?: string;
+}
+
+export interface AgentSurfaceItem {
+  id: string;
+  domain: string;
+  capabilityEn: string;
+  capabilityZh: string;
+  cliCommand: string;
+  mcpTool: string;
+  humanStepEn: string | null;
+  humanStepZh: string | null;
+  status: 'connected' | 'demo' | 'needs_reauth' | 'warning' | 'unconfigured' | 'error';
+  detail?: string;
+}
+
+export interface UsWebBenefit {
+  id: string;
+  nameEn: string;
+  nameZh: string;
+  category: 'creative' | 'developer' | 'browser' | 'credits';
+  summaryEn: string;
+  summaryZh: string;
+  url: string;
+  humanRequired: true;
+  usRegion?: boolean;
+}
+
+export interface AgentSurfaceReport {
+  mode: 'demo' | 'live';
+  generatedAt: string;
+  totalCapabilities: number;
+  items: AgentSurfaceItem[];
+  usWebBenefits: UsWebBenefit[];
+  needsReauth: boolean;
+  missingScopes: string[];
 }
 
 export interface TaskItem {
@@ -186,6 +237,9 @@ export interface SetupStatus {
     scopePreset: 'core' | 'workspace' | 'notebook' | 'all';
     scopes: string[];
     hasRefreshToken: boolean;
+    needsReauth: boolean;
+    missingScopes: string[];
+    reauthUrl?: string;
   };
   antigravity: AntigravityUsage;
   proxy?: {
@@ -245,6 +299,15 @@ export class ApiClient {
 
   getRadar() {
     return this.request<ProRadarReport>('/api/radar');
+  }
+  getAgentSurface() {
+    return this.request<AgentSurfaceReport>('/api/surface');
+  }
+  getAntigravityModels() {
+    return this.request<{ models: AntigravityModelInfo[] }>('/api/antigravity/models');
+  }
+  getAntigravityRemoteStatus() {
+    return this.request<AntigravityRemoteStatus>('/api/antigravity/remote-status');
   }
   setMode(mode: 'auto' | 'demo' | 'live', persist = false) {
     return this.request<{ mode: 'demo' | 'live'; canUseLive: boolean }>('/api/mode', {

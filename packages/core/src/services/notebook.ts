@@ -4,8 +4,8 @@ import { googleJsonFetch } from './http.js';
 
 export const NOTEBOOK_API = 'https://notebook.googleapis.com/v1';
 
-const PREVIEW_HINT =
-  'Enable Gemini Notebook API (notebook.googleapis.com) in your Google Cloud project if your account has access, or click Open in NotebookLM Chrome (https://notebooklm.google.com/) as a zero-friction fallback.';
+const NOTEBOOK_API_HINT =
+  'Enable Gemini Notebook API (notebook.googleapis.com) in your Google Cloud project, or open Gemini Notebook in Chrome (https://notebooklm.google.com/) as a zero-friction fallback.';
 
 function extractId(name: string): string {
   const parts = name.split('/');
@@ -24,8 +24,8 @@ function buildHeaders(accessToken: string, projectId: string): Record<string, st
 }
 
 const HINT_MAP: Record<number, string> = {
-  403: PREVIEW_HINT,
-  404: PREVIEW_HINT,
+  403: NOTEBOOK_API_HINT,
+  404: NOTEBOOK_API_HINT,
 };
 
 export interface RawNotebook {

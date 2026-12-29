@@ -1,4 +1,7 @@
+import { buildReauthUrl, findMissingScopes, parseScopeList } from '../auth/oauth.js';
 import { proxyFetch } from '../net/proxy.js';
+import type { NeedsReauthPayload, ScopePreset } from '../types.js';
+import { readConfig, readTokens } from '../vault/index.js';
 
 export class GoogleApiError extends Error {
   readonly status: number;
@@ -20,6 +23,71 @@ export class GoogleApiError extends Error {
     this.service = options.service;
     this.hint = options.hint;
   }
+}
+
+export class NeedsReauthError extends GoogleApiError {
+  readonly state = 'needs_reauth' as const;
+  readonly missingScopes: string[];
+  readonly requiredScopes: string[];
+  readonly grantedScopes: string[];
+  readonly authUrl: string;
+  readonly preset: ScopePreset;
+
+  constructor(options: {
+    service: string;
+    missingScopes: string[];
+    requiredScopes: string[];
+    grantedScopes: string[];
+    authUrl: string;
+    preset: ScopePreset;
+    message?: string;
+    hint?: string;
+  }) {
+    const scopeList = options.missingScopes.join(', ') || options.requiredScopes.join(', ');
+    super({
+      service: options.service,
+      status: 403,
+      code: 'NEEDS_REAUTH',
+      message:
+        options.message ??
+        `Missing OAuth scope(s) for ${options.service}: ${scopeList}. Re-authorize in Chrome to grant the new permissions.`,
+      hint:
+        options.hint ??
+        'Open Needs You in gpro-hub or run Setup Wizard authorization to grant the updated scopes.',
+    });
+    this.name = 'NeedsReauthError';
+    this.missingScopes = options.missingScopes;
+    this.requiredScopes = options.requiredScopes;
+    this.grantedScopes = options.grantedScopes;
+    this.authUrl = options.authUrl;
+    this.preset = options.preset;
+  }
+
+  toPayload(): NeedsReauthPayload {
+    return {
+      state: 'needs_reauth',
+      service: this.service,
+      missingScopes: this.missingScopes,
+      requiredScopes: this.requiredScopes,
+      grantedScopes: this.grantedScopes,
+      authUrl: this.authUrl,
+      preset: this.preset,
+      message: this.message,
+    };
+  }
+}
+
+export function isInsufficientScopeResponse(
+  status: number,
+  code: string,
+  message: string,
+  rawBody: string
+): boolean {
+  if (status !== 403) return false;
+  const hay = `${code} ${message} ${rawBody}`;
+  return /ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficientPermissions|insufficient\s+permission|insufficient\s+authentication\s+scopes/i.test(
+    hay
+  );
 }
 
 export function sanitizeErrorResponseBody(
@@ -67,9 +135,15 @@ export function sanitizeErrorResponseBody(
 
 export async function googleJsonFetch<T>(
   url: string,
-  init: RequestInit & { service: string; timeoutMs?: number; hintOnStatus?: Record<number, string> }
+  init: RequestInit & {
+    service: string;
+    timeoutMs?: number;
+    hintOnStatus?: Record<number, string>;
+    vaultDir?: string;
+    requiredScopes?: string[];
+  }
 ): Promise<T> {
-  const { service, timeoutMs = 20_000, hintOnStatus, ...fetchInit } = init;
+  const { service, timeoutMs = 20_000, hintOnStatus, vaultDir, requiredScopes, ...fetchInit } = init;
 
   let response: Response;
   try {
@@ -92,6 +166,30 @@ export async function googleJsonFetch<T>(
 
   if (!response.ok) {
     const parsed = sanitizeErrorResponseBody(text, response.status, response.statusText);
+    if (response.status === 403) {
+      const grantedScopes = vaultDir ? parseScopeList(readTokens(vaultDir)?.scope) : [];
+      const missingScopes =
+        requiredScopes && grantedScopes.length > 0
+          ? findMissingScopes(grantedScopes, requiredScopes)
+          : requiredScopes && vaultDir && readTokens(vaultDir)
+            ? [...requiredScopes]
+            : [];
+      const isScopeError = isInsufficientScopeResponse(response.status, parsed.code, parsed.message, text);
+      if (isScopeError || missingScopes.length > 0) {
+        const preset: ScopePreset = vaultDir ? readConfig(vaultDir).scopePreset : 'workspace';
+        const effectiveMissing = missingScopes.length > 0 ? missingScopes : (requiredScopes ?? []);
+        throw new NeedsReauthError({
+          service,
+          missingScopes: effectiveMissing,
+          requiredScopes: requiredScopes ?? [],
+          grantedScopes,
+          authUrl: vaultDir ? buildReauthUrl(vaultDir, preset) : '',
+          preset,
+          message: parsed.message,
+          hint: hintOnStatus?.[403],
+        });
+      }
+    }
     throw new GoogleApiError({
       service,
       status: response.status,

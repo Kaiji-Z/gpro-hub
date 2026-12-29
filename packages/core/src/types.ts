@@ -165,6 +165,17 @@ export interface GmailDraftResult {
   createdAt: string;
 }
 
+export interface NeedsReauthPayload {
+  state: 'needs_reauth';
+  service: string;
+  missingScopes: string[];
+  requiredScopes: string[];
+  grantedScopes: string[];
+  authUrl: string;
+  preset: ScopePreset;
+  message: string;
+}
+
 export interface CalendarEvent {
   id: string;
   summary: string;
@@ -174,6 +185,7 @@ export interface CalendarEvent {
   description?: string;
   attendees?: string[];
   htmlLink?: string;
+  meetLink?: string;
   status?: string;
 }
 
@@ -184,6 +196,95 @@ export interface CreateCalendarEventInput {
   description?: string;
   location?: string;
   attendees?: string[];
+  withMeet?: boolean;
+  dryRun?: boolean;
+}
+
+export interface CreateMeetSpaceInput {
+  title?: string;
+  dryRun?: boolean;
+}
+
+export interface MeetSpaceResult {
+  spaceName: string;
+  meetingCode: string;
+  meetingUri: string;
+  title?: string;
+  endpoint: 'meet_v2';
+  dryRun?: boolean;
+}
+
+export interface SheetValuesResult {
+  spreadsheetId: string;
+  range: string;
+  majorDimension: string;
+  values: string[][];
+}
+
+export interface SheetWriteInput {
+  spreadsheetId: string;
+  range: string;
+  values: string[][];
+  valueInputOption?: 'RAW' | 'USER_ENTERED';
+  dryRun?: boolean;
+}
+
+export interface SheetWriteResult {
+  spreadsheetId: string;
+  updatedRange: string;
+  updatedRows: number;
+  updatedColumns: number;
+  updatedCells: number;
+  dryRun?: boolean;
+}
+
+export interface CreateSpreadsheetInput {
+  title: string;
+  sheetTitles?: string[];
+  dryRun?: boolean;
+}
+
+export interface CreateSpreadsheetResult {
+  spreadsheetId: string;
+  title: string;
+  spreadsheetUrl: string;
+  sheetTitles: string[];
+  dryRun?: boolean;
+}
+
+export interface SlideOutlineItem {
+  title: string;
+  bullets: string[];
+}
+
+export interface SlidePageText {
+  objectId: string;
+  index: number;
+  title: string;
+  bodyText: string;
+  notesText?: string;
+}
+
+export interface PresentationContent {
+  presentationId: string;
+  title: string;
+  slideCount: number;
+  slides: SlidePageText[];
+  presentationUrl: string;
+}
+
+export interface CreatePresentationInput {
+  title: string;
+  outlineMarkdown?: string;
+  dryRun?: boolean;
+}
+
+export interface CreatePresentationResult {
+  presentationId: string;
+  title: string;
+  presentationUrl: string;
+  slideCount: number;
+  slides: SlideOutlineItem[];
   dryRun?: boolean;
 }
 
@@ -270,8 +371,20 @@ export interface ContactSummary {
   resourceName: string;
   name: string;
   email?: string;
+  phone?: string;
   organization?: string;
   title?: string;
+  birthday?: string;
+}
+
+export interface UpcomingBirthday {
+  resourceName: string;
+  name: string;
+  email?: string;
+  birthday: string;
+  nextOccurrence: string;
+  daysUntil: number;
+  turningAge?: number;
 }
 
 export interface NotebookItem {
@@ -333,6 +446,111 @@ export interface AntigravityQuotaPlanResult {
   recommendation: AntigravityRecommendation;
   remoteAgentsUrl: string;
   summary: string;
+}
+
+export interface AntigravityModelInfo {
+  id: string;
+  displayName: string;
+  pool: 'gemini' | '3p';
+}
+
+export interface AntigravityRemoteStatus {
+  available: boolean;
+  running: boolean;
+  daemonStatus: string;
+  instanceName?: string;
+  raw: string;
+  errorMessage?: string;
+}
+
+export interface AntigravityRemoteRunInput {
+  prompt: string;
+  model?: string;
+  timeoutS?: number;
+  connectTimeoutMs?: number;
+  confirm?: boolean;
+  dryRun?: boolean;
+}
+
+export interface AntigravityRemoteRunResult {
+  status: 'succeeded' | 'dry_run' | 'confirmation_required';
+  confirmed: boolean;
+  model: string;
+  quotaPool: {
+    id: 'gemini' | '3p';
+    name: string;
+    fiveHourRemainingPercent: number | null;
+    weeklyRemainingPercent: number | null;
+  };
+  conversationId?: string;
+  response?: string;
+  durationMs?: number;
+  message?: string;
+}
+
+export type AgentCapabilityDomain =
+  | 'core'
+  | 'gmail'
+  | 'calendar'
+  | 'meet'
+  | 'drive'
+  | 'docs'
+  | 'sheets'
+  | 'slides'
+  | 'tasks'
+  | 'people'
+  | 'notebook'
+  | 'flow'
+  | 'antigravity'
+  | 'scenarios';
+
+export type AgentCapabilityStatus =
+  | 'connected'
+  | 'demo'
+  | 'needs_reauth'
+  | 'warning'
+  | 'unconfigured'
+  | 'error';
+
+export interface AgentCapabilityEntry {
+  id: string;
+  domain: AgentCapabilityDomain;
+  capabilityEn: string;
+  capabilityZh: string;
+  cliCommand: string;
+  mcpTool: string;
+  humanStepEn: string | null;
+  humanStepZh: string | null;
+  requiredScopes?: string[];
+  serviceHealthId?: ServiceHealthItem['id'];
+  supportsDryRun?: boolean;
+}
+
+export interface AgentSurfaceItem extends AgentCapabilityEntry {
+  status: AgentCapabilityStatus;
+  detail?: string;
+}
+
+export interface UsWebBenefit {
+  id: string;
+  nameEn: string;
+  nameZh: string;
+  category: 'creative' | 'developer' | 'browser' | 'credits';
+  summaryEn: string;
+  summaryZh: string;
+  url: string;
+  humanRequired: true;
+  usRegion?: boolean;
+}
+
+export interface AgentSurfaceReport {
+  mode: HubMode;
+  generatedAt: string;
+  totalCapabilities: number;
+  items: AgentSurfaceItem[];
+  usWebBenefits: UsWebBenefit[];
+  needsReauth: boolean;
+  missingScopes: string[];
 }
 
 export interface ServiceHealthItem {
@@ -439,6 +657,9 @@ export interface SetupStatus {
     scopes: string[];
     hasRefreshToken: boolean;
     expiresAt?: number;
+    needsReauth: boolean;
+    missingScopes: string[];
+    reauthUrl?: string;
   };
   antigravity: AntigravityUsage;
   proxy: ProxyStatus;

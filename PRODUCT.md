@@ -20,7 +20,7 @@ Unlike browser-cookie scrapers or cloud-hosted SaaS aggregators, `gpro-hub` runs
 
 ## Surface Mode
 
-**Operate** — scanability, calm visual grouping, clear action labels, predictable macOS navigation, and comfortable readability across both desktop (`1280×820`) and split-pane preview widths (`760px–960px`).
+**Observe-first** — `gpro-hub` is for agents first: every agent-capable action lives in CLI + MCP + `SKILL.md`. The web UI is for humans to observe status, quotas, data, links, and history calmly across both desktop (`1280×820`) and split-pane preview widths (`760px–960px`), exposing interactive controls only for genuinely human-required steps (OAuth consent, policy checkboxes, Chrome handoffs to web-only products, API key creation).
 
 ## Brand Commitments
 
@@ -30,7 +30,7 @@ Three-word personality: **calm, legible, direct**.
 
 We explicitly avoid:
 - Cramped dark-only developer consoles and neon/purple AI-slop gradients.
-- Technical jargon on primary user screens (no "sidecar", "loopback", "payload", "v1alpha", or octal file modes on Home or product pages).
+- Technical jargon on primary user screens (no "sidecar", "loopback", "payload", API version tags, or octal file modes on Home or product pages).
 - Nested bordered cards inside cards, decorative hero-metric walls, ALL-CAPS eyebrow labels above every heading, or emojis used as structural icons.
 - Hidden sub-tabs burying major Google products inside a single generic "Workspace" screen.
 - Silent auto-sending emails — Gmail stays draft-only with explicit visual reassurance.

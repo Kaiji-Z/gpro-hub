@@ -24,6 +24,7 @@ const PAGE_TITLES: Record<PageId, Parameters<typeof t>[1]> = {
   notebook: 'navNotebook',
   flow: 'navFlow',
   antigravity: 'navAntigravity',
+  surface: 'navSurface',
   setup: 'navSetup',
   agents: 'navAgents',
 };

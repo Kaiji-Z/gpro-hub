@@ -1,16 +1,15 @@
 import {
   ArrowRight,
   BookOpen,
-  CheckCircle2,
   Copy,
   ExternalLink,
   Film,
   FolderOpen,
   Gauge,
-  Play,
   SunMedium,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { AskAgentCard } from '../components/AskAgentCard';
 import type { AntigravityQuotaPlan, ApiClient, ProRadarReport } from '../lib/api';
 import { openExternal, openLocalFolder } from '../lib/bridge';
 import { t, type Lang } from '../lib/i18n';
@@ -19,7 +18,6 @@ interface WorkflowsViewProps {
   api: ApiClient;
   radar: ProRadarReport;
   lang: Lang;
-  onRefresh: () => Promise<void>;
   onNotify: (msg: string, tone?: 'ok' | 'info' | 'error') => void;
 }
 
@@ -46,115 +44,44 @@ function StepStrip({ steps }: { steps: string[] }) {
   );
 }
 
-export function WorkflowsView({ api, radar, lang, onRefresh, onNotify }: WorkflowsViewProps) {
+export function WorkflowsView({ api, radar, lang, onNotify }: WorkflowsViewProps) {
   const [selectedDocId, setSelectedDocId] = useState(radar.recentDocs[0]?.id ?? '');
   const [selectedNbId, setSelectedNbId] = useState(radar.notebooks[0]?.id ?? '');
-  const [ingesting, setIngesting] = useState(false);
-  const [ingestResult, setIngestResult] = useState<{
-    chromeNotebookUrl: string;
-    steps: Array<{ label: string; detail: string }>;
-  } | null>(null);
-
   const [briefMd, setBriefMd] = useState('');
-  const [briefLoading, setBriefLoading] = useState(false);
-
-  const [flowTitle, setFlowTitle] = useState(lang === 'zh' ? '产品开场镜头' : 'Product Hero Opening Shot');
-  const [flowPrompt, setFlowPrompt] = useState(
-    lang === 'zh'
-      ? '极简深灰铝合金书桌，傍晚温暖侧光，屏幕呈现柔和界面微光，缓慢推进镜头。'
-      : 'Minimalist matte aluminum desk at twilight, warm side light, soft screen glow, slow dolly push-in.'
-  );
-  const [flowRatio, setFlowRatio] = useState('16:9');
-  const [flowBusy, setFlowBusy] = useState(false);
-  const [savedPackPath, setSavedPackPath] = useState('');
-
   const [quotaPlan, setQuotaPlan] = useState<AntigravityQuotaPlan | null>(null);
-  const [planning, setPlanning] = useState(false);
 
   useEffect(() => {
     if (!selectedDocId && radar.recentDocs[0]) setSelectedDocId(radar.recentDocs[0].id);
     if (!selectedNbId && radar.notebooks[0]) setSelectedNbId(radar.notebooks[0].id);
   }, [radar.recentDocs, radar.notebooks, selectedDocId, selectedNbId]);
 
-  const handleIngest = async () => {
-    if (!selectedDocId) return;
-    setIngesting(true);
-    try {
-      const res = await api.ingestDeepResearch({
-        documentId: selectedDocId,
-        notebookId: selectedNbId || undefined,
-      });
-      setIngestResult({ chromeNotebookUrl: res.chromeNotebookUrl, steps: res.steps });
-      onNotify(
-        lang === 'zh'
-          ? `已收录「${res.documentTitle}」到「${res.notebookTitle}」`
-          : `Saved "${res.documentTitle}" to "${res.notebookTitle}"`
-      );
-      await onRefresh();
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : String(err), 'error');
-    } finally {
-      setIngesting(false);
-    }
-  };
+  useEffect(() => {
+    api
+      .morningBrief(lang)
+      .then((res) => setBriefMd(res.markdown))
+      .catch(() => setBriefMd(''));
+    api
+      .antigravityPlan(lang)
+      .then((plan) => setQuotaPlan(plan))
+      .catch(() => setQuotaPlan(null));
+  }, [api, radar.mode, lang]);
 
-  const handleBrief = async () => {
-    setBriefLoading(true);
-    try {
-      const res = await api.morningBrief(lang);
-      setBriefMd(res.markdown);
-      onNotify(res.headline);
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : String(err), 'error');
-    } finally {
-      setBriefLoading(false);
-    }
-  };
-
-  const handleFlowBridge = async () => {
-    if (!flowTitle.trim() || !flowPrompt.trim()) return;
-    setFlowBusy(true);
-    try {
-      const res = await api.flowDailyBridge({
-        title: flowTitle.trim(),
-        scenePrompt: flowPrompt.trim(),
-        aspectRatio: flowRatio,
-        checkin: true,
-      });
-      setSavedPackPath(res.pack.filePath);
-      onNotify(lang === 'zh' ? '已保存提示词包并完成今日打卡' : 'Prompt pack saved and daily check-in recorded');
-      await onRefresh();
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : String(err), 'error');
-    } finally {
-      setFlowBusy(false);
-    }
-  };
-
-  const handleQuotaPlan = async () => {
-    setPlanning(true);
-    try {
-      const plan = await api.antigravityPlan(lang);
-      setQuotaPlan(plan);
-      onNotify(lang === 'zh' ? plan.recommendation.headlineZh : plan.recommendation.headlineEn);
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : String(err), 'error');
-    } finally {
-      setPlanning(false);
-    }
-  };
+  const activeNb = radar.notebooks.find((n) => n.id === selectedNbId);
+  const deepResearchCli = selectedNbId
+    ? `gpro-hub scenario deep-research --doc ${selectedDocId || '<documentId>'} --notebook ${selectedNbId} --dry-run`
+    : `gpro-hub scenario deep-research --doc ${selectedDocId || '<documentId>'} --dry-run`;
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-[24px] font-semibold tracking-tight">{t(lang, 'workflowsTitle')}</h1>
-        <p className="text-[14px] mt-1" style={{ color: 'var(--ink-secondary)' }}>
+        <p className="text-[14px] mt-1 max-w-[70ch]" style={{ color: 'var(--ink-secondary)' }}>
           {t(lang, 'workflowsSubtitle')}
         </p>
       </div>
 
       <div className="space-y-4">
-        {/* Pipeline 1: Deep Research -> Docs -> Notebook -> Podcast */}
+        {/* Pipeline 1: Deep Research -> Docs -> Gemini Notebook -> Podcast */}
         <section className="surface-panel p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-3">
@@ -170,25 +97,33 @@ export function WorkflowsView({ api, radar, lang, onRefresh, onNotify }: Workflo
                 </h2>
                 <p className="text-[13px] mt-0.5" style={{ color: 'var(--ink-secondary)' }}>
                   {lang === 'zh'
-                    ? '选择 Google 云盘里的调研文档，自动收录进 Notebook，再去 Chrome 一键生成播客。'
-                    : 'Pick a Google Doc export, send it into Notebook, and open Chrome to generate audio.'}
+                    ? '选择预览目标文档与知识库以生成命令，导入完成后去 Chrome 一键生成播客。'
+                    : 'Preview a target Google Doc and Notebook to copy the agent command, then open Chrome for Audio Overview.'}
                 </p>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={() => void openExternal(activeNb?.chromeUrl ?? 'https://notebooklm.google.com/')}
+              className="btn-secondary shrink-0"
+            >
+              <ExternalLink size={14} aria-hidden="true" />
+              {t(lang, 'openNotebookChrome')}
+            </button>
           </div>
 
           <StepStrip
             steps={
               lang === 'zh'
-                ? ['选调研文档', '收录进知识库', 'Chrome 听播客']
-                : ['Pick doc', 'Save to Notebook', 'Listen in Chrome']
+                ? ['选调研文档', 'Agent 导入知识库', 'Chrome 听播客']
+                : ['Pick doc', 'Agent ingests', 'Listen in Chrome']
             }
           />
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <label htmlFor="wf-doc" className="block text-[12px] font-medium mb-1.5" style={{ color: 'var(--ink-secondary)' }}>
-                {lang === 'zh' ? '调研文档（来自 01_DeepResearch）' : 'Research document'}
+                {lang === 'zh' ? '调研文档（预览选择）' : 'Research document (command preview)'}
               </label>
               <select
                 id="wf-doc"
@@ -208,7 +143,7 @@ export function WorkflowsView({ api, radar, lang, onRefresh, onNotify }: Workflo
             </div>
             <div>
               <label htmlFor="wf-nb" className="block text-[12px] font-medium mb-1.5" style={{ color: 'var(--ink-secondary)' }}>
-                {lang === 'zh' ? '目标知识库' : 'Target Notebook'}
+                {lang === 'zh' ? '目标知识库（预览选择）' : 'Target Notebook (command preview)'}
               </label>
               <select
                 id="wf-nb"
@@ -226,89 +161,45 @@ export function WorkflowsView({ api, radar, lang, onRefresh, onNotify }: Workflo
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="surface-inset px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <code className="text-[12px] font-mono break-all" style={{ color: 'var(--ink-secondary)' }}>
+              {deepResearchCli}
+            </code>
             <button
               type="button"
-              disabled={ingesting || !selectedDocId}
-              onClick={() => void handleIngest()}
-              className="btn-primary"
+              onClick={async () => {
+                await navigator.clipboard.writeText(deepResearchCli);
+                onNotify(t(lang, 'copied'));
+              }}
+              className="btn-quiet h-7 px-2 text-[12px] shrink-0"
             >
-              <Play size={14} aria-hidden="true" />
-              {ingesting
-                ? lang === 'zh' ? '正在导入...' : 'Running...'
-                : lang === 'zh' ? '一键导入知识库' : 'Run pipeline'}
-            </button>
-            <button
-              type="button"
-              onClick={() => void openExternal(ingestResult?.chromeNotebookUrl ?? 'https://notebooklm.google.com/')}
-              className="btn-secondary"
-            >
-              <ExternalLink size={14} aria-hidden="true" />
-              {t(lang, 'openNotebookChrome')}
+              <Copy size={12} aria-hidden="true" />
+              {t(lang, 'copy')}
             </button>
           </div>
-
-          {ingestResult && (
-            <div className="surface-inset p-3.5 space-y-1.5 text-[13px]">
-              {ingestResult.steps.map((s) => (
-                <div key={s.label} className="flex items-start gap-2">
-                  <CheckCircle2
-                    size={15}
-                    aria-hidden="true"
-                    className="mt-0.5 shrink-0"
-                    style={{ color: 'var(--svc-drive-ink)' }}
-                  />
-                  <span>
-                    <strong>{s.label}</strong>
-                    <span style={{ color: 'var(--ink-secondary)' }}> — {s.detail}</span>
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
         </section>
 
-        {/* Pipeline 2: Morning Brief */}
+        {/* Pipeline 2: Morning Brief (Auto-loaded read-only preview) */}
         <section className="surface-panel p-5 sm:p-6 space-y-4">
-          <div className="flex items-start gap-3">
-            <div
-              className="w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0"
-              style={{ backgroundColor: 'var(--svc-mail-tint)', color: 'var(--svc-mail-ink)' }}
-            >
-              <SunMedium size={17} aria-hidden="true" />
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div
+                className="w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0"
+                style={{ backgroundColor: 'var(--svc-mail-tint)', color: 'var(--svc-mail-ink)' }}
+              >
+                <SunMedium size={17} aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="text-[16px] font-semibold">
+                  {lang === 'zh' ? '每天一页 AI Pro 早报（只读预览）' : 'One-page Morning Brief (read-only preview)'}
+                </h2>
+                <p className="text-[13px] mt-0.5" style={{ color: 'var(--ink-secondary)' }}>
+                  {lang === 'zh'
+                    ? '自动汇总当前额度、未读邮件、日程、待办与 Flow 状态。'
+                    : 'Automatically compiled from live quotas, unread mail, schedule, tasks, and Flow.'}
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-[16px] font-semibold">
-                {lang === 'zh' ? '每天一页 AI Pro 早报' : 'One-page morning briefing'}
-              </h2>
-              <p className="text-[13px] mt-0.5" style={{ color: 'var(--ink-secondary)' }}>
-                {lang === 'zh'
-                  ? '汇总剩余额度、未读邮件、今日日程、待办、Flow 打卡与代码进展。'
-                  : 'Combines quotas, unread emails, schedule, tasks, Flow status, and pull requests.'}
-              </p>
-            </div>
-          </div>
-
-          <StepStrip
-            steps={
-              lang === 'zh'
-                ? ['读取多服务状态', '汇总今日摘要', '一键复制发送']
-                : ['Read live status', 'Compile summary', 'Copy Markdown']
-            }
-          />
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              disabled={briefLoading}
-              onClick={() => void handleBrief()}
-              className="btn-primary"
-            >
-              <Play size={14} aria-hidden="true" />
-              {briefLoading
-                ? lang === 'zh' ? '正在生成...' : 'Generating...'
-                : lang === 'zh' ? '生成今日早报' : 'Generate briefing'}
-            </button>
             {briefMd && (
               <button
                 type="button"
@@ -316,7 +207,7 @@ export function WorkflowsView({ api, radar, lang, onRefresh, onNotify }: Workflo
                   await navigator.clipboard.writeText(briefMd);
                   onNotify(t(lang, 'copied'));
                 }}
-                className="btn-secondary"
+                className="btn-secondary shrink-0"
               >
                 <Copy size={14} aria-hidden="true" />
                 {t(lang, 'copy')}
@@ -324,10 +215,12 @@ export function WorkflowsView({ api, radar, lang, onRefresh, onNotify }: Workflo
             )}
           </div>
 
-          {briefMd && <pre className="code-block max-h-[240px] whitespace-pre-wrap">{briefMd}</pre>}
+          <pre className="code-block max-h-[260px] whitespace-pre-wrap">
+            {briefMd || (lang === 'zh' ? '正在生成早报预览...' : 'Loading briefing preview...')}
+          </pre>
         </section>
 
-        {/* Pipeline 3 & 4 side by side on wide screens */}
+        {/* Pipeline 3 & 4 */}
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           <section className="surface-panel p-5 sm:p-6 space-y-4 flex flex-col">
             <div className="flex items-start gap-3">
@@ -342,65 +235,18 @@ export function WorkflowsView({ api, radar, lang, onRefresh, onNotify }: Workflo
                   {lang === 'zh' ? 'Flow 每日 50 点桥接' : 'Daily Flow 50-credit bridge'}
                 </h2>
                 <p className="text-[13px] mt-0.5" style={{ color: 'var(--ink-secondary)' }}>
-                  {lang === 'zh'
-                    ? '写好镜头描述并本地留档，再去 Chrome 使用每天重置的免费额度。'
-                    : 'Save a structured prompt pack locally, log check-in, and open Flow in Chrome.'}
+                  {radar.flow.checkedInToday
+                    ? lang === 'zh'
+                      ? `今日已打卡，连续 ${radar.flow.streakDays} 天`
+                      : `Checked in today · ${radar.flow.streakDays}d streak`
+                    : lang === 'zh'
+                      ? '今日 50 点待领，由 Agent 生成提示词包后在 Chrome 生成。'
+                      : '50 credits ready today — generate a prompt pack via CLI/MCP and launch Chrome.'}
                 </p>
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
-              <div className="col-span-2">
-                <label htmlFor="wf-flow-title" className="block text-[12px] font-medium mb-1" style={{ color: 'var(--ink-secondary)' }}>
-                  {lang === 'zh' ? '镜头标题' : 'Title'}
-                </label>
-                <input
-                  id="wf-flow-title"
-                  type="text"
-                  value={flowTitle}
-                  onChange={(e) => setFlowTitle(e.target.value)}
-                  className="field-input w-full h-9 px-3"
-                />
-              </div>
-              <div>
-                <label htmlFor="wf-flow-ratio" className="block text-[12px] font-medium mb-1" style={{ color: 'var(--ink-secondary)' }}>
-                  {lang === 'zh' ? '画幅' : 'Ratio'}
-                </label>
-                <select
-                  id="wf-flow-ratio"
-                  value={flowRatio}
-                  onChange={(e) => setFlowRatio(e.target.value)}
-                  className="field-input w-full h-9 px-2.5"
-                >
-                  <option value="16:9">16:9</option>
-                  <option value="9:16">9:16</option>
-                  <option value="1:1">1:1</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="wf-flow-prompt" className="block text-[12px] font-medium mb-1" style={{ color: 'var(--ink-secondary)' }}>
-                {lang === 'zh' ? '画面描述' : 'Scene prompt'}
-              </label>
-              <textarea
-                id="wf-flow-prompt"
-                rows={3}
-                value={flowPrompt}
-                onChange={(e) => setFlowPrompt(e.target.value)}
-                className="field-input w-full p-3 resize-none"
-              />
-            </div>
-
             <div className="flex flex-wrap items-center gap-2 mt-auto">
-              <button
-                type="button"
-                disabled={flowBusy || !flowTitle.trim() || !flowPrompt.trim()}
-                onClick={() => void handleFlowBridge()}
-                className="btn-primary"
-              >
-                {lang === 'zh' ? '保存并打卡' : 'Save & check in'}
-              </button>
               <button type="button" onClick={() => void openExternal(radar.flow.chromeUrl)} className="btn-secondary">
                 <ExternalLink size={13} aria-hidden="true" />
                 {t(lang, 'openFlowChrome')}
@@ -417,11 +263,6 @@ export function WorkflowsView({ api, radar, lang, onRefresh, onNotify }: Workflo
                 {t(lang, 'openHotfolderBtn')}
               </button>
             </div>
-            {savedPackPath && (
-              <p className="text-[12px] truncate" style={{ color: 'var(--svc-drive-ink)' }}>
-                {savedPackPath}
-              </p>
-            )}
           </section>
 
           <section className="surface-panel p-5 sm:p-6 space-y-4 flex flex-col">
@@ -434,45 +275,19 @@ export function WorkflowsView({ api, radar, lang, onRefresh, onNotify }: Workflo
               </div>
               <div>
                 <h2 className="text-[16px] font-semibold">
-                  {lang === 'zh' ? '按实时额度选模型 → 启动云端编程' : 'Pick model by quota → launch Remote Agents'}
+                  {lang === 'zh' ? '按实时额度选模型 → 启动云端编程' : 'Quota-aware model tip → Remote Agents'}
                 </h2>
                 <p className="text-[13px] mt-0.5" style={{ color: 'var(--ink-secondary)' }}>
-                  {lang === 'zh'
-                    ? '先看本地 Antigravity 双池余量，生成省额选模建议，再一键打开云端代理。'
-                    : 'Read your live Gemini and Claude/GPT pools, get a smart routing tip, and open Antigravity Remote Agents.'}
+                  {quotaPlan
+                    ? `${quotaPlan.recommendation.suggestedModel} — ${quotaPlan.summary}`
+                    : lang === 'zh'
+                      ? '正在读取双池额度建议...'
+                      : 'Loading quota routing tip...'}
                 </p>
               </div>
             </div>
 
-            <StepStrip
-              steps={
-                lang === 'zh'
-                  ? ['读双池余量', '生成选模建议', '打开云端代理']
-                  : ['Read quota pools', 'Get model tip', 'Open Remote Agents']
-              }
-            />
-
-            {quotaPlan && (
-              <div className="surface-inset p-4 space-y-1 text-[13px]">
-                <div className="font-semibold" style={{ color: 'var(--svc-agy-ink)' }}>
-                  {quotaPlan.recommendation.suggestedModel}
-                </div>
-                <p style={{ color: 'var(--ink-secondary)' }}>{quotaPlan.summary}</p>
-              </div>
-            )}
-
             <div className="flex flex-wrap items-center gap-2.5 mt-auto">
-              <button
-                type="button"
-                disabled={planning}
-                onClick={() => void handleQuotaPlan()}
-                className="btn-primary"
-              >
-                <Play size={14} aria-hidden="true" />
-                {planning
-                  ? lang === 'zh' ? '正在分析...' : 'Checking...'
-                  : lang === 'zh' ? '生成选模建议' : 'Generate quota plan'}
-              </button>
               <button
                 type="button"
                 onClick={() => void openExternal(quotaPlan?.remoteAgentsUrl ?? 'https://antigravity.google/')}
@@ -484,6 +299,33 @@ export function WorkflowsView({ api, radar, lang, onRefresh, onNotify }: Workflo
             </div>
           </section>
         </div>
+
+        <AskAgentCard
+          lang={lang}
+          onNotify={onNotify}
+          commands={[
+            {
+              label: lang === 'zh' ? '生成早报' : 'Generate Morning Brief',
+              cli: `gpro-hub scenario morning-brief --lang ${lang} --json`,
+              mcp: 'gpro_scenario_morning_brief',
+            },
+            {
+              label: lang === 'zh' ? '调研文档导入 Gemini Notebook' : 'Ingest Doc to Gemini Notebook',
+              cli: deepResearchCli,
+              mcp: 'gpro_scenario_deep_research_to_notebook',
+            },
+            {
+              label: lang === 'zh' ? 'Antigravity 选模计划' : 'Antigravity quota plan',
+              cli: `gpro-hub scenario quota-plan --lang ${lang} --json`,
+              mcp: 'gpro_scenario_quota_plan',
+            },
+            {
+              label: lang === 'zh' ? 'Flow 打卡与提示词包' : 'Flow check-in & prompt pack',
+              cli: 'gpro-hub flow checkin && gpro-hub flow pack --title "Hero" --prompt "<scene>" --dry-run',
+              mcp: 'gpro_flow_create_pack',
+            },
+          ]}
+        />
       </div>
     </div>
   );

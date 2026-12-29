@@ -1,11 +1,18 @@
 import path from 'node:path';
 import type {
+  AntigravityModelInfo,
+  AntigravityRemoteStatus,
   AntigravityUsage,
   CalendarEvent,
   ContactSummary,
   CreateCalendarEventInput,
   CreateDocInput,
   CreateDocResult,
+  CreateMeetSpaceInput,
+  CreatePresentationInput,
+  CreatePresentationResult,
+  CreateSpreadsheetInput,
+  CreateSpreadsheetResult,
   CreateTaskInput,
   DriveFile,
   DriveQuota,
@@ -18,12 +25,19 @@ import type {
   GmailMessageDetail,
   GmailMessageSummary,
   GoogleDocContent,
+  MeetSpaceResult,
   NotebookItem,
   NotebookSource,
+  PresentationContent,
+  SheetValuesResult,
+  SheetWriteInput,
+  SheetWriteResult,
   TaskItem,
   TaskList,
+  UpcomingBirthday,
 } from '../types.js';
 import { FLOW_CHROME_URL, calculateStreak, getLocalDateKey } from '../services/flow.js';
+import { parseMarkdownOutline } from '../services/slides.js';
 
 function isoFromNow(offsetMs: number): string {
   return new Date(Date.now() + offsetMs).toISOString();
@@ -56,6 +70,8 @@ export class DemoStore {
   private taskLists: TaskList[];
   private tasks: TaskItem[];
   private contacts: ContactSummary[];
+  private sheets: Map<string, { title: string; sheetTitles: string[]; cells: Map<string, string[][]> }>;
+  private presentations: Map<string, PresentationContent>;
   private notebooks: NotebookItem[];
   private sources: NotebookSource[];
   private flowHotfolderPath: string;
@@ -98,12 +114,12 @@ export class DemoStore {
         from: 'Alex Rivera <alex@northstar.ai>',
         to: 'you@gmail.com',
         subject: 'Deep Research notes exported to Drive (01_DeepResearch)',
-        snippet: 'Dropped the 2026 Multimodal Agent Benchmarks doc into gpro-hub/01_DeepResearch so you can ingest it into NotebookLM.',
+        snippet: 'Dropped the 2026 Multimodal Agent Benchmarks doc into gpro-hub/01_DeepResearch so you can ingest it into Gemini Notebook.',
         date: isoFromNow(-5 * 3600_000),
         unread: true,
         labels: ['INBOX', 'UNREAD'],
         bodyText:
-          'Hey,\n\nI just dropped the full Deep Research report "2026 Multimodal Agent Benchmarks" into gpro-hub/01_DeepResearch.\n\nWhenever you are ready, run the Deep Research -> NotebookLM Audio Overview workflow inside gpro-hub Scenarios to generate our briefing podcast.',
+          'Hey,\n\nI just dropped the full Deep Research report "2026 Multimodal Agent Benchmarks" into gpro-hub/01_DeepResearch.\n\nWhenever you are ready, run the Deep Research -> Gemini Notebook Audio Overview workflow inside gpro-hub Scenarios to generate our briefing podcast.',
       },
       {
         id: 'demo-mail-4',
@@ -145,10 +161,11 @@ export class DemoStore {
       },
       {
         id: 'demo-evt-2',
-        summary: 'Deep Research Synthesis -> NotebookLM Podcast',
+        summary: 'Deep Research Synthesis -> Gemini Notebook Podcast',
         start: todayAt(13, 30),
         end: todayAt(14, 30),
         location: 'Google Meet',
+        meetLink: 'https://meet.google.com/demo-sync-mtg',
         attendees: ['alex@northstar.ai', 'maya@arcstudio.dev'],
         description: 'Walk through the 2026 Multimodal Agent Benchmarks doc and kick off an Audio Overview.',
         htmlLink: 'https://calendar.google.com',
@@ -282,7 +299,7 @@ export class DemoStore {
             '## Key Findings',
             '- **Quota visibility matters**: Exposing rolling 5-hour and weekly budget windows keeps autonomous runs predictable.',
             '- **Draft-only email rails**: Human-in-the-loop review eliminates accidental external sends while preserving 85% of time savings.',
-            '- **Deep Research -> NotebookLM bridge**: Converting exported Google Docs directly into structured Notebook sources cuts audio briefing prep from 22 minutes to under 90 seconds.',
+            '- **Deep Research -> Gemini Notebook bridge**: Converting exported Google Docs directly into structured Notebook sources cuts audio briefing prep from 22 minutes to under 90 seconds.',
             '',
             '## Recommended Next Steps',
             '- Standardize folder taxonomy (`00_Inbox`, `01_DeepResearch`, `02_Flow_Media`, `03_Archives`).',
@@ -358,20 +375,31 @@ export class DemoStore {
       },
     ];
 
+    const bday1 = new Date();
+    bday1.setDate(bday1.getDate() + 5);
+    const bday2 = new Date();
+    bday2.setDate(bday2.getDate() + 18);
+    const fmtMd = (d: Date) =>
+      `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
     this.contacts = [
       {
         resourceName: 'people/c1',
         name: 'Maya Chen',
         email: 'maya@arcstudio.dev',
+        phone: '+1-415-555-0101',
         organization: 'Arc Studio',
         title: 'Product Lead',
+        birthday: `1994-${fmtMd(bday1)}`,
       },
       {
         resourceName: 'people/c2',
         name: 'Alex Rivera',
         email: 'alex@northstar.ai',
+        phone: '+1-415-555-0102',
         organization: 'Northstar AI',
         title: 'Staff Researcher',
+        birthday: fmtMd(bday2),
       },
       {
         resourceName: 'people/c3',
@@ -388,6 +416,53 @@ export class DemoStore {
         title: 'Infra Engineer',
       },
     ];
+
+    this.sheets = new Map([
+      [
+        'demo-sheet-1',
+        {
+          title: 'Q4 AI Subscription ROI Audit',
+          sheetTitles: ['Summary', 'Quotas'],
+          cells: new Map([
+            [
+              'Summary!A1:C3',
+              [
+                ['Product', 'Monthly Value', 'Status'],
+                ['Google AI Pro', '$19.99', 'Active'],
+                ['Flow Music Plus', 'Included (10,000 cr)', 'Active'],
+              ],
+            ],
+          ]),
+        },
+      ],
+    ]);
+
+    this.presentations = new Map([
+      [
+        'demo-slides-1',
+        {
+          presentationId: 'demo-slides-1',
+          title: 'gpro-hub V0.1.4 Agent-First Overview',
+          slideCount: 2,
+          presentationUrl: 'https://docs.google.com/presentation/d/demo-slides-1/edit',
+          slides: [
+            {
+              objectId: 'slide-1',
+              index: 1,
+              title: 'gpro-hub V0.1.4',
+              bodyText: '• Agent-first CLI + MCP surface\n• Observe-first web workbench',
+              notesText: 'Open with local-first Zero-CASA story.',
+            },
+            {
+              objectId: 'slide-2',
+              index: 2,
+              title: '36 MCP Tools',
+              bodyText: '• Sheets, Slides, People, Meet\n• Antigravity Remote Agents',
+            },
+          ],
+        },
+      ],
+    ]);
 
     this.notebooks = [
       {
@@ -480,7 +555,7 @@ export class DemoStore {
     this.flowCheckins = [
       { date: dateKeyOffset(-1), credits: 50, note: 'Hero desk establishing shot', checkedInAt: isoFromNow(-24 * 3600_000) },
       { date: dateKeyOffset(-2), credits: 50, note: 'Dashboard macro dolly', checkedInAt: isoFromNow(-48 * 3600_000) },
-      { date: dateKeyOffset(-3), credits: 50, note: 'NotebookLM podcast visual loop', checkedInAt: isoFromNow(-72 * 3600_000) },
+      { date: dateKeyOffset(-3), credits: 50, note: 'Gemini Notebook podcast visual loop', checkedInAt: isoFromNow(-72 * 3600_000) },
       { date: dateKeyOffset(-4), credits: 50, note: 'B-roll studio ambient lighting', checkedInAt: isoFromNow(-96 * 3600_000) },
     ];
 
@@ -607,12 +682,175 @@ export class DemoStore {
       location: input.location,
       description: input.description,
       attendees: input.attendees,
+      ...(input.withMeet ? { meetLink: 'https://meet.google.com/demo-new-meet' } : {}),
       status: input.dryRun ? 'dry_run' : 'confirmed',
     };
     if (!input.dryRun) {
       this.events.push(evt);
     }
     return evt;
+  }
+
+  createMeetSpace(input: CreateMeetSpaceInput = {}): MeetSpaceResult {
+    const code = input.dryRun ? 'dry-run-meet' : 'demo-meet-xyz';
+    return {
+      spaceName: `spaces/${code}`,
+      meetingCode: code,
+      meetingUri: `https://meet.google.com/${code}`,
+      title: input.title,
+      endpoint: 'meet_v2',
+      dryRun: input.dryRun,
+    };
+  }
+
+  readSheet(spreadsheetId: string, range: string): SheetValuesResult {
+    const sheet = this.sheets.get(spreadsheetId);
+    const values =
+      sheet?.cells.get(range) ??
+      sheet?.cells.values().next().value ?? [
+        ['Column A', 'Column B'],
+        ['Demo row', '42'],
+      ];
+    return {
+      spreadsheetId,
+      range,
+      majorDimension: 'ROWS',
+      values: values.map((row: string[]) => [...row]),
+    };
+  }
+
+  writeSheet(input: SheetWriteInput): SheetWriteResult {
+    const rows = input.values.length;
+    const cols = input.values.reduce((m, r) => Math.max(m, r.length), 0);
+    const cells = input.values.reduce((s, r) => s + r.length, 0);
+    if (!input.dryRun) {
+      const sheet = this.sheets.get(input.spreadsheetId) ?? {
+        title: input.spreadsheetId,
+        sheetTitles: ['Sheet1'],
+        cells: new Map<string, string[][]>(),
+      };
+      sheet.cells.set(input.range, input.values.map((r) => [...r]));
+      this.sheets.set(input.spreadsheetId, sheet);
+    }
+    return {
+      spreadsheetId: input.spreadsheetId,
+      updatedRange: input.range,
+      updatedRows: rows,
+      updatedColumns: cols,
+      updatedCells: cells,
+      dryRun: input.dryRun,
+    };
+  }
+
+  createSpreadsheet(input: CreateSpreadsheetInput): CreateSpreadsheetResult {
+    const id = input.dryRun ? `dryrun-sheet-${Date.now()}` : `demo-sheet-${this.sheets.size + 1}`;
+    const sheetTitles = input.sheetTitles?.length ? input.sheetTitles : ['Sheet1'];
+    if (!input.dryRun) {
+      this.sheets.set(id, {
+        title: input.title,
+        sheetTitles,
+        cells: new Map(),
+      });
+    }
+    return {
+      spreadsheetId: id,
+      title: input.title,
+      spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${id}/edit`,
+      sheetTitles,
+      dryRun: input.dryRun,
+    };
+  }
+
+  createPresentation(input: CreatePresentationInput): CreatePresentationResult {
+    const outline = parseMarkdownOutline(input.outlineMarkdown, input.title);
+    const id = input.dryRun ? `dryrun-slides-${Date.now()}` : `demo-slides-${this.presentations.size + 1}`;
+    const presentationUrl = `https://docs.google.com/presentation/d/${id}/edit`;
+    if (!input.dryRun) {
+      this.presentations.set(id, {
+        presentationId: id,
+        title: input.title,
+        slideCount: outline.length,
+        presentationUrl,
+        slides: outline.map((s, idx) => ({
+          objectId: `demo-slide-${idx + 1}`,
+          index: idx + 1,
+          title: s.title,
+          bodyText: s.bullets.map((b) => `• ${b}`).join('\n'),
+        })),
+      });
+    }
+    return {
+      presentationId: id,
+      title: input.title,
+      presentationUrl,
+      slideCount: outline.length,
+      slides: outline,
+      dryRun: input.dryRun,
+    };
+  }
+
+  readPresentation(presentationId: string): PresentationContent {
+    const found = this.presentations.get(presentationId);
+    if (!found) {
+      return {
+        presentationId,
+        title: `Demo Deck (${presentationId})`,
+        slideCount: 1,
+        presentationUrl: `https://docs.google.com/presentation/d/${presentationId}/edit`,
+        slides: [{ objectId: 'slide-1', index: 1, title: 'Overview', bodyText: '• Demo slide content' }],
+      };
+    }
+    return { ...found, slides: found.slides.map((s) => ({ ...s })) };
+  }
+
+  listUpcomingBirthdays(days = 30): UpcomingBirthday[] {
+    const now = new Date();
+    const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const results: UpcomingBirthday[] = [];
+    for (const c of this.contacts) {
+      if (!c.birthday) continue;
+      const parts = c.birthday.split('-').map(Number);
+      const hasYear = parts.length === 3;
+      const birthYear = hasYear ? parts[0] : undefined;
+      const month = hasYear ? parts[1] : parts[0];
+      const day = hasYear ? parts[2] : parts[1];
+      let next = new Date(Date.UTC(todayUtc.getUTCFullYear(), month - 1, day));
+      if (next.getTime() < todayUtc.getTime()) {
+        next = new Date(Date.UTC(todayUtc.getUTCFullYear() + 1, month - 1, day));
+      }
+      const daysUntil = Math.round((next.getTime() - todayUtc.getTime()) / 86_400_000);
+      if (daysUntil <= days) {
+        results.push({
+          resourceName: c.resourceName,
+          name: c.name,
+          email: c.email,
+          birthday: c.birthday,
+          nextOccurrence: next.toISOString().slice(0, 10),
+          daysUntil,
+          ...(birthYear ? { turningAge: next.getUTCFullYear() - birthYear } : {}),
+        });
+      }
+    }
+    return results.sort((a, b) => a.daysUntil - b.daysUntil);
+  }
+
+  listAntigravityModels(): AntigravityModelInfo[] {
+    return [
+      { id: 'gemini-4-neon-high', displayName: 'Gemini Neon (High)', pool: 'gemini' },
+      { id: 'gemini-4-helium-medium', displayName: 'Gemini Helium (Medium)', pool: 'gemini' },
+      { id: 'gemini-pro-orchestrator-neon', displayName: 'Orchestrator (Neon)', pool: 'gemini' },
+      { id: 'claude-sonnet-5-5-medium', displayName: 'Claude Sonnet 5.5 (Medium)', pool: '3p' },
+    ];
+  }
+
+  getAntigravityRemoteStatus(): AntigravityRemoteStatus {
+    return {
+      available: true,
+      running: false,
+      daemonStatus: 'not running (demo snapshot)',
+      instanceName: 'demo-macbook',
+      raw: 'Daemon status: not running (demo snapshot)\nInstance name: demo-macbook',
+    };
   }
 
   getDriveQuota(): DriveQuota {

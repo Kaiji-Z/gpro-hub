@@ -11,6 +11,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useEffect, useState, type ChangeEvent, type DragEvent } from 'react';
+import { NeedsYouPanel } from '../components/NeedsYouPanel';
 import type { ApiClient, SetupStatus } from '../lib/api';
 import { openExternal } from '../lib/bridge';
 import { t, type Lang } from '../lib/i18n';
@@ -24,7 +25,7 @@ interface SetupWizardViewProps {
 }
 
 const CORE_ENABLE_URL =
-  'https://console.cloud.google.com/apis/enableflow?apiid=gmail.googleapis.com,calendar-json.googleapis.com,drive.googleapis.com,docs.googleapis.com,tasks.googleapis.com,people.googleapis.com';
+  'https://console.cloud.google.com/apis/enableflow?apiid=gmail.googleapis.com,calendar-json.googleapis.com,drive.googleapis.com,docs.googleapis.com,sheets.googleapis.com,slides.googleapis.com,tasks.googleapis.com,people.googleapis.com,meet.googleapis.com';
 const NOTEBOOK_ENABLE_URL =
   'https://console.cloud.google.com/apis/enableflow?apiid=notebook.googleapis.com';
 const AUTH_OVERVIEW_URL = 'https://console.cloud.google.com/auth/overview';
@@ -82,7 +83,7 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
 
   const progressSteps = [
     {
-      title: lang === 'zh' ? '准备 Google 凭证（7 API）' : 'Prepare Google JSON (7 APIs)',
+      title: lang === 'zh' ? '准备 Google 凭证（9+1 API）' : 'Prepare Google JSON (9+1 APIs)',
       done: setup.clientSecret.configured,
     },
     {
@@ -91,7 +92,7 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
     },
     {
       title: lang === 'zh' ? '浏览器授权完成连接' : 'Authorize in Chrome',
-      done: setup.oauth.connected,
+      done: setup.oauth.connected && !setup.oauth.needsReauth,
     },
   ];
 
@@ -169,8 +170,8 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
     lang === 'zh'
       ? [
           '请帮我用零密钥窥探方式安全配置 gpro-hub（严格遵守隐私边界）：',
-          '1. 若浏览器导入态失效，请停下来让我亲手原生登录 Google；不要索要或记录密码。',
-          '2. 创建免费 Google Cloud 项目 gpro-hub（跳过结算/试用提示），用 enableflow 一次性开启 6 个核心 API（gmail, calendar-json, drive, docs, tasks, people）以及免费的 notebook.googleapis.com。',
+          '1. 若浏览器登录态失效，请停下来让我亲手原生登录 Google；不要索要或记录密码。',
+          '2. 创建免费 Google Cloud 项目 gpro-hub（跳过结算/试用提示），用 enableflow 一次性开启 9 个核心 API（gmail, calendar-json, drive, docs, sheets, slides, tasks, people, meet）以及免费的 notebook.googleapis.com。',
           '3. 填写 OAuth 同意屏幕前 3 步，到「我同意 Google API 服务：用户数据政策」复选框时停下来由我本人勾选；若发布应用要求品牌链接，改为在 Audience → Test users 添加我自己的 Gmail。',
           '4. 创建「桌面应用 / Desktop app」客户端（如出现 AI-powered agent 勾选框请勾选）。切勿截图或读取弹窗里的 client_secret！停下来让我亲手点「Download JSON → OK」。',
           '5. 我下载完成后，请运行 `gpro-hub setup import-downloads --json` 盲导入并清理下载目录，再调用本地授权接口帮我打开 Chrome 同意页，停在最终「允许 / Allow」按钮前由我本人确认。',
@@ -178,7 +179,7 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
       : [
           'Please safely configure gpro-hub using the zero-secret agent protocol:',
           '1. If the browser session is signed out, pause for me to sign in natively to Google; never ask for passwords.',
-          '2. Create a free Google Cloud project named gpro-hub (skip billing/trial prompts) and batch-enable the 6 core APIs (gmail, calendar-json, drive, docs, tasks, people) plus notebook.googleapis.com.',
+          '2. Create a free Google Cloud project named gpro-hub (skip billing/trial prompts) and batch-enable the 9 core APIs (gmail, calendar-json, drive, docs, sheets, slides, tasks, people, meet) plus notebook.googleapis.com.',
           '3. Complete the first 3 steps of OAuth consent setup and stop before the User Data Policy checkbox for me to check personally. If Publish asks for branding URLs, add my Gmail under Audience → Test users instead.',
           '4. Create a Desktop app OAuth client (tick "AI-powered agent" if shown). NEVER screenshot or read the secret dialog! Pause for me to click Download JSON → OK.',
           '5. Once downloaded, run `gpro-hub setup import-downloads --json` to blindly import into ~/.gpro-hub (0600) and remove the Downloads copy, then open the Chrome consent URL and stop before Allow.',
@@ -192,6 +193,17 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
           {t(lang, 'setupSubtitle')}
         </p>
       </div>
+
+      {/* Embedded Needs You banner when re-auth is required */}
+      {setup.oauth.needsReauth && (
+        <NeedsYouPanel
+          api={api}
+          setup={setup}
+          lang={lang}
+          onNotify={onNotify}
+          compact
+        />
+      )}
 
       {/* Horizontal Step Progress Strip (Clean 3-Step Flow) */}
       <div className="surface-panel p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -264,7 +276,7 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
               </div>
               <ul className="m-0 pl-4 space-y-1" style={{ color: 'var(--ink-secondary)' }}>
                 <li>{lang === 'zh' ? '新建免费 Google Cloud 项目' : 'Creates free Google Cloud project'}</li>
-                <li>{lang === 'zh' ? '一键开启 6+1 个 API（含免绑卡 Notebook）' : 'Batch-enables 6+1 APIs (incl. free Notebook)'}</li>
+                <li>{lang === 'zh' ? '一键开启 9+1 个 API（含 Sheets / Slides / Meet / Notebook）' : 'Batch-enables 9+1 APIs (incl. Sheets, Slides, Meet, Notebook)'}</li>
                 <li>{lang === 'zh' ? '填 OAuth 同意屏幕前 3 步与添加测试用户' : 'Fills consent basics and adds Test user'}</li>
                 <li>{lang === 'zh' ? '创建桌面客户端、盲导入 JSON、检测系统代理' : 'Creates Desktop client, blind-imports JSON, checks proxy'}</li>
               </ul>
@@ -415,7 +427,7 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
                   onClick={() => void openExternal(withProject(CORE_ENABLE_URL, trimmedProjectId))}
                   className="btn-primary h-9 shrink-0"
                 >
-                  {lang === 'zh' ? '一键开启 6 个核心 API' : 'Enable 6 Core APIs'}
+                  {lang === 'zh' ? '一键开启 9 个核心 API' : 'Enable 9 Core APIs'}
                   <ExternalLink size={13} aria-hidden="true" />
                 </button>
                 <button
@@ -423,7 +435,7 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
                   onClick={() => void openExternal(withProject(NOTEBOOK_ENABLE_URL, trimmedProjectId))}
                   className="btn-quiet surface-inset h-9 px-3 text-[12.5px] shrink-0"
                 >
-                  {lang === 'zh' ? '可选：Notebook 预览 API' : 'Optional: Notebook API'}
+                  {lang === 'zh' ? '开启 Gemini Notebook API' : 'Enable Gemini Notebook API'}
                   <ExternalLink size={12} aria-hidden="true" />
                 </button>
               </div>
@@ -445,7 +457,7 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
                         key: 'next',
                         content: (
                           <>
-                            依次点击蓝色 <strong>「下一步 / Next」</strong> → 蓝色 <strong>「启用 / Enable」</strong>，等几秒钟进度条跑完即可（一次打包开启 Gmail、日历、Drive、Docs、Tasks、通讯录）。
+                            依次点击蓝色 <strong>「下一步 / Next」</strong> → 蓝色 <strong>「启用 / Enable」</strong>，等几秒钟进度条跑完即可（一次打包开启 Gmail、日历、Drive、Docs、Sheets、Slides、Tasks、通讯录、Meet）。
                           </>
                         ),
                       },
@@ -453,7 +465,7 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
                         key: 'nb',
                         content: (
                           <>
-                            Gemini Notebook 接口目前仍在预览阶段，如果启用失败不影响任何基础办公功能，可先跳过。
+                            Gemini Notebook 官方 API（v1）也可在此开启，启用完成后即可通过 CLI / MCP 读写知识库。
                           </>
                         ),
                       },
@@ -471,7 +483,7 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
                         key: 'next',
                         content: (
                           <>
-                            Click blue <strong>Next</strong>, then blue <strong>Enable</strong>, and wait a few seconds. This enables Gmail, Calendar, Drive, Docs, Tasks, and Contacts all at once.
+                            Click blue <strong>Next</strong>, then blue <strong>Enable</strong>, and wait a few seconds. This enables Gmail, Calendar, Drive, Docs, Sheets, Slides, Tasks, Contacts, and Meet all at once.
                           </>
                         ),
                       },
@@ -479,7 +491,7 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
                         key: 'nb',
                         content: (
                           <>
-                            The Gemini Notebook preview API is optional — skip it if your project does not have preview access yet.
+                            Enable the official Gemini Notebook API (v1) here so CLI and MCP can manage your notebooks and sources.
                           </>
                         ),
                       },
@@ -790,13 +802,13 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
           >
             <option value="workspace">
               {lang === 'zh'
-                ? '基础办公 6 件套（Gmail 草稿 / 日历 / 云盘 / 文档 / 待办 / 通讯录 — 最稳推荐）'
-                : 'Core Office 6-pack (Gmail Draft, Calendar, Drive, Docs, Tasks, Contacts — Recommended)'}
+                ? '工作台全套（Gmail 草稿 / 日历 / 云盘 / 文档 / 表格 / 幻灯片 / 待办 / 通讯录 / Meet — 推荐）'
+                : 'Workspace Pack (Gmail Draft, Calendar, Drive, Docs, Sheets, Slides, Tasks, Contacts, Meet — Recommended)'}
             </option>
             <option value="all">
               {lang === 'zh'
-                ? '全部功能（含 Gemini Notebook 预览接口）'
-                : 'All scopes (includes Gemini Notebook preview API)'}
+                ? '全部功能（含 Gemini Notebook API v1）'
+                : 'All scopes (includes Gemini Notebook API v1)'}
             </option>
             <option value="notebook">
               {lang === 'zh' ? '仅知识库（Notebook + 云盘只读）' : 'Notebook + Drive read-only'}
@@ -865,7 +877,7 @@ export function SetupWizardView({ api, setup, lang, onRefresh, onNotify }: Setup
         )}
       </section>
 
-      {/* Step 3: Local Diagnostics (replaces retired Jules step) */}
+      {/* Step 3: Local Diagnostics */}
       <section className="surface-panel p-5 sm:p-6 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[16px] font-semibold flex items-center gap-2">

@@ -1,9 +1,29 @@
-import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createHubClient } from '../src/client.js';
 import {
+  inferQuotaPool,
+  parseAntigravityModels,
+  parseAntigravityRemoteStatus,
   parseAntigravityUsage,
   probeAntigravityUsage,
   recommendAntigravityTier,
+  runAntigravityRemoteAgent,
+  sanitizeAgyOutput,
 } from '../src/services/antigravity.js';
+
+const tmpDirs: string[] = [];
+function makeTmp(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gpro-hub-agy-'));
+  tmpDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (tmpDirs.length > 0) fs.rmSync(tmpDirs.pop()!, { recursive: true, force: true });
+});
 
 const REAL_SAMPLE = JSON.stringify({
   conversation_id: '',
@@ -113,5 +133,97 @@ describe('Antigravity CLI /usage parser', () => {
     expect(recommendAntigravityTier(mkUsage(80, 70, 90)).tier).toBe('heavy');
     expect(recommendAntigravityTier(mkUsage(40, 60, 90)).tier).toBe('conserve');
     expect(recommendAntigravityTier(mkUsage(15, 60, 85)).tier).toBe('use_3p');
+  });
+
+  it('parses agy models, remote-control status, and sanitizes leaked tokens', () => {
+    const models = parseAntigravityModels(
+      'Fetching available models...\ngemini-4-neon-high\tGemini Neon (High)\nclaude-sonnet-5-5-medium\tClaude Sonnet 5.5 (Medium)\n'
+    );
+    expect(models).toEqual([
+      { id: 'gemini-4-neon-high', displayName: 'Gemini Neon (High)', pool: 'gemini' },
+      { id: 'claude-sonnet-5-5-medium', displayName: 'Claude Sonnet 5.5 (Medium)', pool: '3p' },
+    ]);
+    expect(inferQuotaPool('claude-opus-5-5-high').id).toBe('3p');
+    expect(inferQuotaPool('gemini-4-helium-low').id).toBe('gemini');
+
+    const status = parseAntigravityRemoteStatus(
+      'Daemon status: not running\nInstance name: not assigned yet'
+    );
+    expect(status.running).toBe(false);
+    expect(status.daemonStatus).toBe('not running');
+
+    const dirty =
+      'Bearer ya29.abc123SECRET refresh=1//refresh_token_xyz GOCSPX-secretValue {"access_token":"tok123"}';
+    const clean = sanitizeAgyOutput(dirty);
+    expect(clean).not.toContain('ya29.abc123SECRET');
+    expect(clean).not.toContain('1//refresh_token_xyz');
+    expect(clean).not.toContain('GOCSPX-secretValue');
+    expect(clean).not.toContain('tok123');
+    expect(clean).toContain('[REDACTED]');
+  });
+
+  it('runs mocked agy --remote-agent, sanitizes output, handles missing binary and timeouts', async () => {
+    const dir = makeTmp();
+    const mockBin = path.join(dir, 'mock-agy');
+    fs.writeFileSync(
+      mockBin,
+      `#!/usr/bin/env node
+const args = process.argv.slice(2);
+if (args.includes('SLOW_TEST')) {
+  setTimeout(() => process.exit(0), 5000);
+} else {
+  console.log(JSON.stringify({ conversation_id: 'conv-42', response: 'Done with Bearer ya29.should_redact' }));
+}
+`,
+      { mode: 0o755 }
+    );
+
+    const ok = await runAntigravityRemoteAgent({
+      prompt: 'Fix lint warning',
+      model: 'gemini-4-neon-high',
+      timeoutS: 10,
+      binPath: mockBin,
+    });
+    expect(ok.status).toBe('succeeded');
+    expect(ok.conversationId).toBe('conv-42');
+    expect(ok.response).not.toContain('ya29.should_redact');
+    expect(ok.response).toContain('[REDACTED]');
+
+    await expect(
+      runAntigravityRemoteAgent({
+        prompt: 'Hi',
+        binPath: path.join(dir, 'does-not-exist-agy'),
+      })
+    ).rejects.toThrow(/not installed/i);
+
+    await expect(
+      runAntigravityRemoteAgent({
+        prompt: 'SLOW_TEST',
+        timeoutS: 1,
+        binPath: mockBin,
+      })
+    ).rejects.toThrow(/timeout/i);
+  });
+
+  it('gates HubClient.runAntigravityRemoteAgent behind confirm:true when requireConfirm is set', async () => {
+    const hub = createHubClient({ mode: 'demo', vaultDir: makeTmp() });
+    const unconfirmed = await hub.runAntigravityRemoteAgent({
+      prompt: 'Refactor module',
+      model: 'claude-sonnet-5-5-medium',
+      requireConfirm: true,
+    });
+    expect(unconfirmed.status).toBe('confirmation_required');
+    expect(unconfirmed.confirmed).toBe(false);
+    expect(unconfirmed.quotaPool.id).toBe('3p');
+    expect(unconfirmed.quotaPool.fiveHourRemainingPercent).toBe(92);
+
+    const confirmed = await hub.runAntigravityRemoteAgent({
+      prompt: 'Refactor module',
+      model: 'claude-sonnet-5-5-medium',
+      requireConfirm: true,
+      confirm: true,
+    });
+    expect(confirmed.status).toBe('succeeded');
+    expect(confirmed.confirmed).toBe(true);
   });
 });

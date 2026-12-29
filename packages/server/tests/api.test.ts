@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createHubClient, saveTokens } from '@gpro-hub/core';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NeedsReauthError, createHubClient, saveClientSecret, saveTokens } from '@gpro-hub/core';
 import { createServerApp } from '../src/app.js';
 
 const tmpDirs: string[] = [];
@@ -13,6 +13,7 @@ function makeTmp(): string {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   while (tmpDirs.length > 0) fs.rmSync(tmpDirs.pop()!, { recursive: true, force: true });
 });
 
@@ -89,6 +90,105 @@ describe('@gpro-hub/server HTTP API', () => {
     // Retired Jules routes should return 404
     const retired = await app.request('/api/jules/sessions');
     expect(retired.status).toBe(404);
+
+    // V0.1.4 endpoints
+    const surface = await app.request('/api/surface');
+    expect(surface.status).toBe(200);
+    const surfaceJson = await surface.json();
+    expect(surfaceJson.totalCapabilities).toBe(36);
+    expect(surfaceJson.usWebBenefits).toHaveLength(10);
+
+    const sheetRead = await app.request('/api/sheets/demo-sheet-1?range=Summary!A1:C3');
+    expect(sheetRead.status).toBe(200);
+    expect((await sheetRead.json()).values.length).toBeGreaterThan(0);
+
+    const sheetWrite = await app.request('/api/sheets/demo-sheet-1/values', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ range: 'A1:B1', values: [['K', 'V']], dryRun: true }),
+    });
+    expect(sheetWrite.status).toBe(200);
+    expect((await sheetWrite.json()).dryRun).toBe(true);
+
+    const slidesCreate = await app.request('/api/slides', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Demo Deck', outlineMarkdown: '# Intro\n- A', dryRun: true }),
+    });
+    expect(slidesCreate.status).toBe(200);
+    expect((await slidesCreate.json()).slideCount).toBe(1);
+
+    const bdays = await app.request('/api/people/birthdays?days=30');
+    expect(bdays.status).toBe(200);
+    expect((await bdays.json()).birthdays.length).toBeGreaterThanOrEqual(2);
+
+    const meet = await app.request('/api/meet/spaces', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Quick Sync', dryRun: true }),
+    });
+    expect(meet.status).toBe(200);
+    expect((await meet.json()).meetingUri).toContain('meet.google.com');
+
+    const calMeet = await app.request('/api/calendar/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        summary: 'With Meet',
+        start: '2026-12-30T10:00:00Z',
+        end: '2026-12-30T10:30:00Z',
+        withMeet: true,
+        dryRun: true,
+      }),
+    });
+    expect(calMeet.status).toBe(200);
+    expect((await calMeet.json()).meetLink).toContain('meet.google.com');
+
+    const models = await app.request('/api/antigravity/models');
+    expect(models.status).toBe(200);
+    expect((await models.json()).models.length).toBeGreaterThan(0);
+
+    const rStatus = await app.request('/api/antigravity/remote-status');
+    expect(rStatus.status).toBe(200);
+    expect((await rStatus.json()).available).toBe(true);
+  });
+
+  it('returns structured 403 needs_reauth JSON when a live call lacks scope', async () => {
+    const vault = makeTmp();
+    saveClientSecret(vault, {
+      installed: {
+        client_id: '111-reauth.apps.googleusercontent.com',
+        project_id: 'reauth-proj',
+        client_secret: 'GOCSPX-DO-NOT-LEAK',
+      },
+    });
+    saveTokens(vault, {
+      access_token: 'ya29.limited',
+      refresh_token: '1//ref',
+      expiry_date: Date.now() + 3600_000,
+      scope: 'openid email profile',
+    });
+    const hub = createHubClient({ mode: 'live', vaultDir: vault });
+    vi.spyOn(hub, 'readSheet').mockRejectedValueOnce(
+      new NeedsReauthError({
+        service: 'sheets',
+        missingScopes: ['https://www.googleapis.com/auth/spreadsheets'],
+        requiredScopes: ['https://www.googleapis.com/auth/spreadsheets'],
+        grantedScopes: ['openid', 'email', 'profile'],
+        authUrl: 'https://accounts.google.com/o/oauth2/v2/auth?scope=spreadsheets',
+        preset: 'workspace',
+        message: 'Request had insufficient authentication scopes.',
+      })
+    );
+    const app = createServerApp({ hub });
+    const res = await app.request('/api/sheets/abc?range=A1:B2');
+    const text = await res.text();
+    expect(res.status).toBe(403);
+    expect(text).not.toContain('GOCSPX-DO-NOT-LEAK');
+    const json = JSON.parse(text);
+    expect(json.state).toBe('needs_reauth');
+    expect(json.missingScopes).toContain('https://www.googleapis.com/auth/spreadsheets');
+    expect(json.authUrl).toContain('accounts.google.com');
   });
 
   it('never leaks raw secrets through /api/setup/status and omits --demo when OAuth is connected', async () => {

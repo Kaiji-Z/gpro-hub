@@ -3,7 +3,13 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHubClient, initProxySupport, type HubClient } from '@gpro-hub/core';
+import {
+  NeedsReauthError,
+  createHubClient,
+  initProxySupport,
+  parseTabularValues,
+  type HubClient,
+} from '@gpro-hub/core';
 import { startHttpServer } from '@gpro-hub/server';
 import { Command } from 'commander';
 import { runMcpStdioServer } from './mcp.js';
@@ -162,7 +168,7 @@ program
 const setupCmd = program.command('setup').description('Setup and local vault diagnostics');
 setupCmd
   .command('check')
-  .description('Inspect vault permissions, OAuth status, Jules key, and agy CLI')
+  .description('Inspect vault permissions, OAuth status, system proxy, and agy CLI')
   .action(async (_opts, cmd) => {
     const hub = makeHub(cmd);
     const status = await hub.getSetupStatus();
@@ -266,6 +272,7 @@ calCmd
   .requiredOption('--end <iso>', 'End ISO timestamp')
   .option('--description <text>', 'Event description')
   .option('--location <text>', 'Event location')
+  .option('--meet', 'Attach a Google Meet video conference link')
   .option('--dry-run', 'Preview without creating event')
   .action(async (opts, cmd) => {
     const hub = makeHub(cmd);
@@ -275,9 +282,30 @@ calCmd
       end: opts.end,
       description: opts.description,
       location: opts.location,
+      withMeet: Boolean(opts.meet),
       dryRun: Boolean(opts.dryRun),
     });
-    printOutput(cmd, evt, `${evt.status ?? 'created'}: ${evt.summary} (${evt.start})`);
+    printOutput(
+      cmd,
+      evt,
+      `${evt.status ?? 'created'}: ${evt.summary} (${evt.start})${evt.meetLink ? ` | Meet: ${evt.meetLink}` : ''}`
+    );
+  });
+
+// ---- Meet ----
+const meetCmd = program.command('meet').description('Google Meet commands');
+meetCmd
+  .command('create')
+  .description('Create a standalone Google Meet space link')
+  .option('--title <title>', 'Optional meeting label')
+  .option('--dry-run', 'Preview without creating space')
+  .action(async (opts, cmd) => {
+    const hub = makeHub(cmd);
+    const space = await hub.createMeetSpace({
+      title: opts.title,
+      dryRun: Boolean(opts.dryRun),
+    });
+    printOutput(cmd, space, `${space.dryRun ? 'dry_run' : 'created'}: ${space.meetingUri}`);
   });
 
 // ---- Drive ----
@@ -353,6 +381,132 @@ docsCmd
     printOutput(cmd, doc, `${doc.dryRun ? 'dry_run' : 'created'}: ${doc.documentId} — ${doc.title}`);
   });
 
+// ---- Sheets ----
+const sheetsCmd = program.command('sheets').description('Google Sheets commands');
+sheetsCmd
+  .command('read <spreadsheetId>')
+  .description('Read values from a Google Sheet range')
+  .requiredOption('--range <range>', 'A1 notation range, e.g. Sheet1!A1:C10')
+  .action(async (spreadsheetId, opts, cmd) => {
+    const hub = makeHub(cmd);
+    const res = await hub.readSheet({ spreadsheetId, range: opts.range });
+    printOutput(cmd, res, res.values.map((r) => r.join('\t')).join('\n') || 'No rows.');
+  });
+
+sheetsCmd
+  .command('write <spreadsheetId>')
+  .description('Write JSON 2D array or CSV values into a Google Sheet range')
+  .requiredOption('--range <range>', 'A1 notation range, e.g. Sheet1!A1:B2')
+  .requiredOption('--values-file <pathOrCsv>', 'Path to JSON/CSV file, or inline CSV string')
+  .option('--raw', 'Use RAW valueInputOption instead of USER_ENTERED')
+  .option('--dry-run', 'Preview without writing values')
+  .action(async (spreadsheetId, opts, cmd) => {
+    const hub = makeHub(cmd);
+    const rawArg = String(opts.valuesFile);
+    const rawContent = fs.existsSync(rawArg) ? fs.readFileSync(rawArg, 'utf8') : rawArg;
+    const values = parseTabularValues(rawContent);
+    const res = await hub.writeSheet({
+      spreadsheetId,
+      range: opts.range,
+      values,
+      valueInputOption: opts.raw ? 'RAW' : 'USER_ENTERED',
+      dryRun: Boolean(opts.dryRun),
+    });
+    printOutput(
+      cmd,
+      res,
+      `${res.dryRun ? 'dry_run' : 'updated'}: ${res.updatedRange} (${res.updatedRows} rows, ${res.updatedCells} cells)`
+    );
+  });
+
+sheetsCmd
+  .command('create')
+  .description('Create a new Google Spreadsheet')
+  .requiredOption('--title <title>', 'Spreadsheet title')
+  .option('--sheets <names>', 'Comma-separated sheet tab titles')
+  .option('--dry-run', 'Preview without creating spreadsheet')
+  .action(async (opts, cmd) => {
+    const hub = makeHub(cmd);
+    const sheetTitles = opts.sheets
+      ? String(opts.sheets).split(',').map((s) => s.trim()).filter(Boolean)
+      : undefined;
+    const res = await hub.createSpreadsheet({
+      title: opts.title,
+      sheetTitles,
+      dryRun: Boolean(opts.dryRun),
+    });
+    printOutput(cmd, res, `${res.dryRun ? 'dry_run' : 'created'}: ${res.spreadsheetId} — ${res.spreadsheetUrl}`);
+  });
+
+// ---- Slides ----
+const slidesCmd = program.command('slides').description('Google Slides commands');
+slidesCmd
+  .command('create')
+  .description('Create a presentation from a Markdown outline')
+  .requiredOption('--title <title>', 'Presentation title')
+  .option('--outline-file <path>', 'Path to Markdown outline file')
+  .option('--outline <markdown>', 'Inline Markdown outline')
+  .option('--dry-run', 'Preview without creating presentation')
+  .action(async (opts, cmd) => {
+    const hub = makeHub(cmd);
+    const outlineMarkdown = opts.outlineFile
+      ? fs.readFileSync(String(opts.outlineFile), 'utf8')
+      : opts.outline;
+    const res = await hub.createPresentation({
+      title: opts.title,
+      outlineMarkdown,
+      dryRun: Boolean(opts.dryRun),
+    });
+    printOutput(
+      cmd,
+      res,
+      `${res.dryRun ? 'dry_run' : 'created'}: ${res.presentationId} (${res.slideCount} slides) — ${res.presentationUrl}`
+    );
+  });
+
+slidesCmd
+  .command('read <presentationId>')
+  .description('Read text from a Google Slides presentation')
+  .action(async (presentationId, _opts, cmd) => {
+    const hub = makeHub(cmd);
+    const deck = await hub.readPresentation(presentationId);
+    const text = deck.slides
+      .map((s) => `## Slide ${s.index}: ${s.title}\n${s.bodyText}`)
+      .join('\n\n');
+    printOutput(cmd, deck, text);
+  });
+
+// ---- People (Contacts, read-only) ----
+const peopleCmd = program.command('people').description('Google Contacts read-only commands');
+peopleCmd
+  .command('search <query>')
+  .description('Search contacts by name, email, or organization')
+  .action(async (query, _opts, cmd) => {
+    const hub = makeHub(cmd);
+    const contacts = await hub.searchContacts(query);
+    printOutput(
+      cmd,
+      contacts,
+      contacts.map((c) => `${c.name}${c.email ? ` <${c.email}>` : ''}`).join('\n') || 'No contacts.'
+    );
+  });
+
+peopleCmd
+  .command('birthdays')
+  .description('List upcoming contact birthdays')
+  .option('--days <number>', 'Lookahead window in days', '30')
+  .action(async (opts, cmd) => {
+    const hub = makeHub(cmd);
+    const days = Number(opts.days) || 30;
+    const birthdays = await hub.listUpcomingBirthdays({ days });
+    printOutput(
+      cmd,
+      birthdays,
+      birthdays.map((b) => `${b.nextOccurrence} (in ${b.daysUntil}d) | ${b.name}`).join('\n') ||
+        'No upcoming birthdays.'
+    );
+  });
+
 // ---- Tasks ----
 const tasksCmd = program.command('tasks').description('Google Tasks commands');
 tasksCmd
@@ -400,7 +554,7 @@ tasksCmd
   });
 
 // ---- Gemini Notebook ----
-const nbCmd = program.command('notebook').description('Gemini Notebook v1alpha commands');
+const nbCmd = program.command('notebook').description('Gemini Notebook v1 commands');
 nbCmd
   .command('list')
   .description('List Gemini Notebooks')
@@ -505,6 +659,54 @@ flowCmd
     printOutput(cmd, pack, `${pack.dryRun ? 'dry_run' : 'saved'}: ${pack.filePath}`);
   });
 
+// ---- Antigravity Remote Agents ----
+const agyCmd = program.command('antigravity').description('Antigravity CLI models & Remote Agents commands');
+agyCmd
+  .command('models')
+  .description('List available Antigravity models via agy models')
+  .action(async (_opts, cmd) => {
+    const hub = makeHub(cmd);
+    const models = await hub.listAntigravityModels();
+    printOutput(
+      cmd,
+      models,
+      models.map((m) => `${m.id}\t${m.displayName}\t[${m.pool}]`).join('\n') || 'No models.'
+    );
+  });
+
+agyCmd
+  .command('remote-status')
+  .description('Show agy remote-control daemon status')
+  .action(async (_opts, cmd) => {
+    const hub = makeHub(cmd);
+    const status = await hub.getAntigravityRemoteStatus();
+    printOutput(cmd, status, status.raw || `Daemon status: ${status.daemonStatus}`);
+  });
+
+agyCmd
+  .command('remote-run')
+  .description('Dispatch an Antigravity Remote Agent prompt via agy --remote-agent')
+  .requiredOption('--prompt-file <path>', 'Path to prompt text file')
+  .option('--model <id>', 'Model ID from antigravity models')
+  .option('--timeout-s <seconds>', 'Overall execution timeout in seconds', '300')
+  .option('--dry-run', 'Preview quota pool without invoking agy')
+  .action(async (opts, cmd) => {
+    const hub = makeHub(cmd);
+    const promptPath = String(opts.promptFile);
+    if (!fs.existsSync(promptPath)) {
+      throw new Error(`Prompt file not found: ${promptPath}`);
+    }
+    const prompt = fs.readFileSync(promptPath, 'utf8');
+    const result = await hub.runAntigravityRemoteAgent({
+      prompt,
+      model: opts.model,
+      timeoutS: Number(opts.timeoutS) || 300,
+      confirm: true,
+      dryRun: Boolean(opts.dryRun),
+    });
+    printOutput(cmd, result, result.response ?? result.message ?? JSON.stringify(result, null, 2));
+  });
+
 // ---- Scenarios ----
 const scenarioCmd = program.command('scenario').description('Multi-product workflow recipes');
 scenarioCmd
@@ -519,6 +721,24 @@ scenarioCmd
   });
 
 scenarioCmd
+  .command('deep-research')
+  .description('Ingest an exported Google Doc into Gemini Notebook ready for Audio Overview')
+  .requiredOption('--doc <documentId>', 'Google Doc ID')
+  .option('--notebook <notebookId>', 'Target Gemini Notebook ID')
+  .option('--new-title <title>', 'Title when creating a new notebook')
+  .option('--dry-run', 'Preview without modifying Notebook')
+  .action(async (opts, cmd) => {
+    const hub = makeHub(cmd);
+    const res = await hub.ingestDeepResearchToNotebook({
+      documentId: opts.doc,
+      notebookId: opts.notebook,
+      newNotebookTitle: opts.newTitle,
+      dryRun: Boolean(opts.dryRun),
+    });
+    printOutput(cmd, res, `${res.notebookTitle} -> ${res.chromeNotebookUrl}`);
+  });
+
+scenarioCmd
   .command('quota-plan')
   .description('Check Antigravity dual-pool quotas and recommend a model tier + Remote Agents link')
   .option('--lang <lang>', 'Language (en or zh)', 'zh')
@@ -530,6 +750,17 @@ scenarioCmd
   });
 
 program.parseAsync(process.argv).catch((err) => {
+  if (err instanceof NeedsReauthError) {
+    if (process.argv.includes('--json')) {
+      process.stdout.write(JSON.stringify(err.toPayload(), null, 2) + '\n');
+    } else {
+      process.stderr.write(
+        `gpro-hub needs_reauth (${err.service}): missing scopes ${err.missingScopes.join(', ')}\n` +
+          (err.authUrl ? `Re-authorize URL: ${err.authUrl}\n` : 'Open Setup Wizard in gpro-hub to re-authorize.\n')
+      );
+    }
+    process.exit(1);
+  }
   process.stderr.write(`gpro-hub error: ${err instanceof Error ? err.message : String(err)}\n`);
   process.exit(1);
 });

@@ -1,4 +1,4 @@
-import { createHubClient, type HubClient } from '@gpro-hub/core';
+import { NeedsReauthError, createHubClient, parseTabularValues, type HubClient } from '@gpro-hub/core';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -15,6 +15,17 @@ function okResult(data: unknown) {
 }
 
 function errResult(err: unknown) {
+  if (err instanceof NeedsReauthError) {
+    return {
+      isError: true,
+      content: [
+        {
+          type: 'text' as const,
+          text: JSON.stringify(err.toPayload(), null, 2),
+        },
+      ],
+    };
+  }
   const e = err as Error & { hint?: string };
   return {
     isError: true,
@@ -63,6 +74,33 @@ export function createMcpServer(hub: HubClient): McpServer {
   );
 
   server.tool(
+    'gpro_antigravity_models',
+    'List available Antigravity models via agy models and indicate each model quota pool.',
+    {},
+    async () => run(() => hub.listAntigravityModels())
+  );
+
+  server.tool(
+    'gpro_antigravity_remote_status',
+    'Check local agy remote-control daemon status.',
+    {},
+    async () => run(() => hub.getAntigravityRemoteStatus())
+  );
+
+  server.tool(
+    'gpro_antigravity_remote_run',
+    'Dispatch an Antigravity Remote Agent run via agy --remote-agent. Requires confirm: true and reports which quota pool will be consumed before running.',
+    {
+      prompt: z.string().min(1).describe('Prompt to send to the remote agent'),
+      model: z.string().optional().describe('Optional model ID from gpro_antigravity_models'),
+      timeoutS: z.number().int().min(1).max(3600).optional().describe('Overall timeout in seconds (default 300)'),
+      confirm: z.boolean().optional().describe('Must be true to actually execute; otherwise returns confirmation_required with quota pool details'),
+      dryRun: z.boolean().optional(),
+    },
+    async (input) => run(() => hub.runAntigravityRemoteAgent({ ...input, requireConfirm: true }))
+  );
+
+  server.tool(
     'gpro_gmail_search',
     'Search Gmail messages (read-only).',
     {
@@ -105,16 +143,27 @@ export function createMcpServer(hub: HubClient): McpServer {
 
   server.tool(
     'gpro_calendar_create',
-    'Create a Google Calendar event (supports dryRun).',
+    'Create a Google Calendar event with optional Google Meet link (supports dryRun).',
     {
       summary: z.string().min(1),
       start: z.string().min(1).describe('ISO 8601 start timestamp'),
       end: z.string().min(1).describe('ISO 8601 end timestamp'),
       description: z.string().optional(),
       location: z.string().optional(),
+      withMeet: z.boolean().optional().describe('Attach a Google Meet conference link via Calendar conferenceData'),
       dryRun: z.boolean().optional(),
     },
     async (input) => run(() => hub.createCalendarEvent(input))
+  );
+
+  server.tool(
+    'gpro_meet_create',
+    'Create a standalone Google Meet space via Meet REST API v2 (supports dryRun). For personal consumer accounts without Meet v2 entitlement, use gpro_calendar_create with withMeet: true.',
+    {
+      title: z.string().optional(),
+      dryRun: z.boolean().optional(),
+    },
+    async (input) => run(() => hub.createMeetSpace(input))
   );
 
   server.tool(
@@ -158,6 +207,90 @@ export function createMcpServer(hub: HubClient): McpServer {
   );
 
   server.tool(
+    'gpro_sheets_read',
+    'Read cell values from a Google Sheets range.',
+    {
+      spreadsheetId: z.string().min(1),
+      range: z.string().min(1).describe('A1 notation range, e.g. Sheet1!A1:C10'),
+    },
+    async (input) => run(() => hub.readSheet(input))
+  );
+
+  server.tool(
+    'gpro_sheets_write',
+    'Write a 2D array or CSV string into a Google Sheets range (supports dryRun).',
+    {
+      spreadsheetId: z.string().min(1),
+      range: z.string().min(1),
+      values: z
+        .union([
+          z.array(z.array(z.union([z.string(), z.number(), z.boolean(), z.null()]))),
+          z.string().min(1),
+        ])
+        .describe('2D array of rows or CSV text'),
+      valueInputOption: z.enum(['RAW', 'USER_ENTERED']).optional(),
+      dryRun: z.boolean().optional(),
+    },
+    async (input) =>
+      run(() => {
+        const rows =
+          typeof input.values === 'string'
+            ? parseTabularValues(input.values)
+            : input.values.map((r) => r.map((c) => (c === null ? '' : String(c))));
+        return hub.writeSheet({
+          spreadsheetId: input.spreadsheetId,
+          range: input.range,
+          values: rows,
+          valueInputOption: input.valueInputOption,
+          dryRun: input.dryRun,
+        });
+      })
+  );
+
+  server.tool(
+    'gpro_sheets_create',
+    'Create a new Google Spreadsheet (supports dryRun).',
+    {
+      title: z.string().min(1),
+      sheetTitles: z.array(z.string().min(1)).optional(),
+      dryRun: z.boolean().optional(),
+    },
+    async (input) => run(() => hub.createSpreadsheet(input))
+  );
+
+  server.tool(
+    'gpro_slides_create',
+    'Create a Google Slides presentation from a Markdown outline (supports dryRun).',
+    {
+      title: z.string().min(1),
+      outlineMarkdown: z.string().optional().describe('Markdown headings (# / ##) and bullets'),
+      dryRun: z.boolean().optional(),
+    },
+    async (input) => run(() => hub.createPresentation(input))
+  );
+
+  server.tool(
+    'gpro_slides_read',
+    'Read slide titles, body text, and speaker notes from a Google Slides presentation.',
+    { presentationId: z.string().min(1) },
+    async ({ presentationId }) => run(() => hub.readPresentation(presentationId))
+  );
+
+  server.tool(
+    'gpro_people_search',
+    'Search Google Contacts by name, email, or organization (read-only).',
+    { query: z.string().min(1) },
+    async ({ query }) => run(() => hub.searchContacts(query))
+  );
+
+  server.tool(
+    'gpro_people_birthdays',
+    'List upcoming birthdays from Google Contacts within the next N days (read-only).',
+    { days: z.number().int().min(1).max(366).optional().describe('Lookahead window in days (default 30)') },
+    async ({ days }) => run(() => hub.listUpcomingBirthdays({ days: days ?? 30 }))
+  );
+
+  server.tool(
     'gpro_tasks_list',
     'List Google Tasks items.',
     { taskListId: z.string().optional() },
@@ -191,7 +324,7 @@ export function createMcpServer(hub: HubClient): McpServer {
 
   server.tool(
     'gpro_notebook_list',
-    'List Gemini Notebooks (official notebook.googleapis.com/v1alpha API).',
+    'List Gemini Notebooks (official notebook.googleapis.com/v1 API).',
     {},
     async () => run(() => hub.listNotebooks())
   );
@@ -273,7 +406,7 @@ export function createMcpServer(hub: HubClient): McpServer {
 
   server.tool(
     'gpro_scenario_deep_research_to_notebook',
-    'Read an exported Google Doc and ingest it directly into a Gemini Notebook ready for NotebookLM Audio Overview.',
+    'Read an exported Google Doc and ingest it directly into a Gemini Notebook ready for Gemini Notebook Audio Overview.',
     {
       documentId: z.string().min(1),
       notebookId: z.string().optional(),
@@ -281,6 +414,15 @@ export function createMcpServer(hub: HubClient): McpServer {
       dryRun: z.boolean().optional(),
     },
     async (input) => run(() => hub.ingestDeepResearchToNotebook(input))
+  );
+
+  server.tool(
+    'gpro_scenario_quota_plan',
+    'Analyze Antigravity dual-pool quotas and recommend a model tier plus Remote Agents launch URL.',
+    {
+      language: z.enum(['en', 'zh']).optional(),
+    },
+    async ({ language }) => run(() => hub.buildAntigravityQuotaPlan({ language: language ?? 'zh' }))
   );
 
   return server;

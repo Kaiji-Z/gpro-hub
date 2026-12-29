@@ -1,12 +1,22 @@
 import { Cloud, ExternalLink, Gauge, Sparkles } from 'lucide-react';
-import type { AntigravityUsage } from '../lib/api';
+import { useEffect, useState } from 'react';
+import { AskAgentCard } from '../components/AskAgentCard';
+import type {
+  AntigravityModelInfo,
+  AntigravityRemoteStatus,
+  AntigravityUsage,
+  ApiClient,
+} from '../lib/api';
 import { openExternal } from '../lib/bridge';
 import { formatTimeRemaining, t, type Lang } from '../lib/i18n';
 
 interface AntigravityViewProps {
+  api: ApiClient;
   antigravity: AntigravityUsage;
+  mode: 'demo' | 'live';
   lang: Lang;
   remoteUrl: string;
+  onNotify: (msg: string, tone?: 'ok' | 'info' | 'error') => void;
 }
 
 function getRecommendation(usage: AntigravityUsage, lang: Lang) {
@@ -108,7 +118,28 @@ function PoolBar({
   );
 }
 
-export function AntigravityView({ antigravity, lang, remoteUrl }: AntigravityViewProps) {
+export function AntigravityView({
+  api,
+  antigravity,
+  mode,
+  lang,
+  remoteUrl,
+  onNotify,
+}: AntigravityViewProps) {
+  const [models, setModels] = useState<AntigravityModelInfo[]>([]);
+  const [remoteStatus, setRemoteStatus] = useState<AntigravityRemoteStatus | null>(null);
+
+  useEffect(() => {
+    api
+      .getAntigravityModels()
+      .then((res) => setModels(res.models))
+      .catch(() => setModels([]));
+    api
+      .getAntigravityRemoteStatus()
+      .then((res) => setRemoteStatus(res))
+      .catch(() => setRemoteStatus(null));
+  }, [api, mode]);
+
   const gemini5h = antigravity.buckets.find((b) => b.id === 'gemini-5h');
   const geminiWeekly = antigravity.buckets.find((b) => b.id === 'gemini-weekly');
   const tp5h = antigravity.buckets.find((b) => b.id === '3p-5h');
@@ -221,6 +252,46 @@ export function AntigravityView({ antigravity, lang, remoteUrl }: AntigravityVie
         )}
       </section>
 
+      {/* Remote Control Status & Available Models (Observe-only) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <section className="lg:col-span-5 surface-panel p-5 space-y-2">
+          <h2 className="text-[15px] font-semibold">
+            {lang === 'zh' ? 'Remote Control 状态' : 'Remote Control status'}
+          </h2>
+          <div className="text-[13.5px]" style={{ color: 'var(--ink-secondary)' }}>
+            {remoteStatus
+              ? `${remoteStatus.daemonStatus}${remoteStatus.instanceName ? ` · ${remoteStatus.instanceName}` : ''}`
+              : lang === 'zh' ? '正在读取...' : 'Checking...'}
+          </div>
+        </section>
+
+        <section className="lg:col-span-7 surface-panel p-5 space-y-3">
+          <h2 className="text-[15px] font-semibold">
+            {lang === 'zh' ? '可用模型列表（只读）' : 'Available models (read-only)'}
+          </h2>
+          {models.length === 0 ? (
+            <p className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>
+              {lang === 'zh' ? '暂无可用模型信息。' : 'No models detected.'}
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {models.slice(0, 12).map((m) => (
+                <span
+                  key={m.id}
+                  className="px-2.5 py-1 rounded-full text-[12px] font-medium"
+                  style={{
+                    backgroundColor: m.pool === '3p' ? 'var(--svc-drive-tint)' : 'var(--svc-agy-tint)',
+                    color: m.pool === '3p' ? 'var(--svc-drive-ink)' : 'var(--svc-agy-ink)',
+                  }}
+                >
+                  {m.displayName}
+                </span>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
       {/* Antigravity Remote Agents Launch Card */}
       <section className="surface-panel p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
         <div className="flex items-start gap-4 max-w-[65ch]">
@@ -254,6 +325,31 @@ export function AntigravityView({ antigravity, lang, remoteUrl }: AntigravityVie
           {t(lang, 'openRemoteAgentsBtn')}
         </button>
       </section>
+
+      <AskAgentCard
+        lang={lang}
+        onNotify={onNotify}
+        commands={[
+          {
+            label: lang === 'zh' ? '派发 Remote Agent 云端任务' : 'Dispatch a Remote Agent run',
+            cli: 'gpro-hub antigravity remote-run --prompt-file prompt.md --model gemini-pro-orchestrator-neon --timeout-s 300',
+            mcp: 'gpro_antigravity_remote_run',
+            note: lang === 'zh'
+              ? 'MCP 调用需显式传入 confirm: true，执行前会先报告将消耗的额度池。'
+              : 'MCP requires confirm: true and reports which quota pool will be consumed before executing.',
+          },
+          {
+            label: lang === 'zh' ? '列出可用模型' : 'List available models',
+            cli: 'gpro-hub antigravity models --json',
+            mcp: 'gpro_antigravity_models',
+          },
+          {
+            label: lang === 'zh' ? '检查守护进程状态' : 'Check remote-control status',
+            cli: 'gpro-hub antigravity remote-status --json',
+            mcp: 'gpro_antigravity_remote_status',
+          },
+        ]}
+      />
     </div>
   );
 }

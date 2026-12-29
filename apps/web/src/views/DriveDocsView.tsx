@@ -1,13 +1,13 @@
-import { FileText, Folder, FolderPlus, HardDrive } from 'lucide-react';
+import { FileText, Folder, HardDrive } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { AskAgentCard } from '../components/AskAgentCard';
 import { formatBytes, type ApiClient, type DriveFile, type DriveQuota } from '../lib/api';
-import { t, type Lang, type PageId } from '../lib/i18n';
+import { t, type Lang } from '../lib/i18n';
 
 interface DriveDocsViewProps {
   api: ApiClient;
   mode: 'demo' | 'live';
   lang: Lang;
-  onNavigate: (page: PageId) => void;
   onNotify: (msg: string, tone?: 'ok' | 'info' | 'error') => void;
 }
 
@@ -18,7 +18,7 @@ const FOLDERS = [
   { key: '03_Archives', zh: '历史归档', en: 'Archives' },
 ];
 
-export function DriveDocsView({ api, mode, lang, onNavigate, onNotify }: DriveDocsViewProps) {
+export function DriveDocsView({ api, mode, lang, onNotify }: DriveDocsViewProps) {
   const [quota, setQuota] = useState<DriveQuota | null>(null);
   const [files, setFiles] = useState<DriveFile[]>([]);
   const [activeFolder, setActiveFolder] = useState<string>('ALL');
@@ -28,7 +28,6 @@ export function DriveDocsView({ api, mode, lang, onNavigate, onNotify }: DriveDo
     markdown: string;
     wordCount: number;
   } | null>(null);
-  const [initializing, setInitializing] = useState(false);
 
   const load = async () => {
     try {
@@ -62,54 +61,28 @@ export function DriveDocsView({ api, mode, lang, onNavigate, onNotify }: DriveDo
     <div className="space-y-6">
       <div>
         <h1 className="text-[24px] font-semibold tracking-tight">{t(lang, 'driveTitle')}</h1>
-        <p className="text-[14px] mt-1" style={{ color: 'var(--ink-secondary)' }}>
+        <p className="text-[14px] mt-1 max-w-[70ch]" style={{ color: 'var(--ink-secondary)' }}>
           {t(lang, 'driveSubtitle')}
         </p>
       </div>
 
       {/* 5 TB Storage Bar */}
       <section className="surface-panel p-5 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div
-              className="w-10 h-10 rounded-[11px] flex items-center justify-center shrink-0"
-              style={{ backgroundColor: 'var(--svc-drive-tint)', color: 'var(--svc-drive-ink)' }}
-            >
-              <HardDrive size={19} aria-hidden="true" />
+        <div className="flex items-center gap-3">
+          <div
+            className="w-10 h-10 rounded-[11px] flex items-center justify-center shrink-0"
+            style={{ backgroundColor: 'var(--svc-drive-tint)', color: 'var(--svc-drive-ink)' }}
+          >
+            <HardDrive size={19} aria-hidden="true" />
+          </div>
+          <div>
+            <div className="text-[13px]" style={{ color: 'var(--ink-secondary)' }}>
+              {quota?.planLabel ?? '5 TB Google One'}
             </div>
-            <div>
-              <div className="text-[13px]" style={{ color: 'var(--ink-secondary)' }}>
-                {quota?.planLabel ?? '5 TB Google One'}
-              </div>
-              <div className="text-[20px] font-semibold tabular-nums">
-                {quota ? `${formatBytes(quota.usageBytes)} / ${formatBytes(quota.limitBytes)}` : '—'}
-              </div>
+            <div className="text-[20px] font-semibold tabular-nums">
+              {quota ? `${formatBytes(quota.usageBytes)} / ${formatBytes(quota.limitBytes)}` : '—'}
             </div>
           </div>
-
-          <button
-            type="button"
-            disabled={initializing}
-            onClick={async () => {
-              setInitializing(true);
-              try {
-                const res = await api.initDriveFolders();
-                onNotify(
-                  lang === 'zh'
-                    ? `标准目录已就绪（新建 ${res.created.length} 个，已有 ${res.existing.length} 个）`
-                    : `Folders ready (${res.created.length} created, ${res.existing.length} existing)`
-                );
-              } catch (err) {
-                onNotify(err instanceof Error ? err.message : String(err), 'error');
-              } finally {
-                setInitializing(false);
-              }
-            }}
-            className="btn-primary"
-          >
-            <FolderPlus size={15} aria-hidden="true" />
-            {t(lang, 'initFoldersBtn')}
-          </button>
         </div>
 
         <div className="h-3 rounded-full overflow-hidden flex" style={{ backgroundColor: 'var(--bg-inset)' }}>
@@ -235,11 +208,6 @@ export function DriveDocsView({ api, mode, lang, onNavigate, onNotify }: DriveDo
                 </div>
               )}
             </div>
-            {docPreview && (
-              <button type="button" onClick={() => onNavigate('workflows')} className="btn-secondary">
-                {t(lang, 'sendToNotebook')}
-              </button>
-            )}
           </div>
           <pre
             className="whitespace-pre-wrap font-sans text-[14px] leading-relaxed m-0 overflow-auto max-h-[380px] max-w-[68ch]"
@@ -252,6 +220,35 @@ export function DriveDocsView({ api, mode, lang, onNavigate, onNotify }: DriveDo
           </pre>
         </div>
       </div>
+
+      <AskAgentCard
+        lang={lang}
+        onNotify={onNotify}
+        commands={[
+          {
+            label: lang === 'zh' ? '初始化 4 个标准云盘目录' : 'Initialize standard Drive folders',
+            cli: 'gpro-hub drive init-folders --dry-run',
+            mcp: 'gpro_drive_init_folders',
+          },
+          {
+            label: lang === 'zh' ? '将当前文档导入 Gemini Notebook' : 'Ingest selected doc into Gemini Notebook',
+            cli: `gpro-hub scenario deep-research --doc ${docPreview?.id ?? '<documentId>'} --dry-run`,
+            mcp: 'gpro_scenario_deep_research_to_notebook',
+          },
+          {
+            label: lang === 'zh' ? '读写 Google 表格（Sheets）' : 'Read / write Google Sheets',
+            cli: 'gpro-hub sheets read <spreadsheetId> --range "Sheet1!A1:C10" --json',
+            mcp: 'gpro_sheets_read',
+            note: 'Write: gpro_sheets_write · Create: gpro_sheets_create',
+          },
+          {
+            label: lang === 'zh' ? '从 Markdown 大纲生成幻灯片（Slides）' : 'Create Google Slides from Markdown outline',
+            cli: 'gpro-hub slides create --title "Q4 Deck" --outline-file outline.md --dry-run',
+            mcp: 'gpro_slides_create',
+            note: 'Read deck text: gpro_slides_read',
+          },
+        ]}
+      />
     </div>
   );
 }

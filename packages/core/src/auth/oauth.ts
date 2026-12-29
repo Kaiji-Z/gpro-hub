@@ -5,6 +5,13 @@ import { initProxySupport, proxyFetch } from '../net/proxy.js';
 import type { ScopePreset, StoredTokens } from '../types.js';
 import { readClientSecret, readConfig, readTokens, saveTokens, updateConfig } from '../vault/index.js';
 
+export const NEW_V014_SCOPES = [
+  'https://www.googleapis.com/auth/spreadsheets',
+  'https://www.googleapis.com/auth/presentations',
+  'https://www.googleapis.com/auth/contacts.readonly',
+  'https://www.googleapis.com/auth/meetings.space.created',
+] as const;
+
 export const SCOPE_PRESETS: Record<ScopePreset, string[]> = {
   core: [
     'openid',
@@ -21,8 +28,11 @@ export const SCOPE_PRESETS: Record<ScopePreset, string[]> = {
     'https://www.googleapis.com/auth/calendar',
     'https://www.googleapis.com/auth/drive',
     'https://www.googleapis.com/auth/documents',
+    'https://www.googleapis.com/auth/spreadsheets',
+    'https://www.googleapis.com/auth/presentations',
     'https://www.googleapis.com/auth/tasks',
     'https://www.googleapis.com/auth/contacts.readonly',
+    'https://www.googleapis.com/auth/meetings.space.created',
   ],
   notebook: [
     'openid',
@@ -42,12 +52,72 @@ export const SCOPE_PRESETS: Record<ScopePreset, string[]> = {
     'https://www.googleapis.com/auth/calendar',
     'https://www.googleapis.com/auth/drive',
     'https://www.googleapis.com/auth/documents',
+    'https://www.googleapis.com/auth/spreadsheets',
+    'https://www.googleapis.com/auth/presentations',
     'https://www.googleapis.com/auth/tasks',
     'https://www.googleapis.com/auth/contacts.readonly',
+    'https://www.googleapis.com/auth/meetings.space.created',
     'https://www.googleapis.com/auth/notebook',
     'https://www.googleapis.com/auth/cloud-platform',
   ],
 };
+
+export function parseScopeList(scopeStr?: string | null): string[] {
+  if (!scopeStr) return [];
+  return Array.from(new Set(scopeStr.split(/\s+/).map((s) => s.trim()).filter(Boolean)));
+}
+
+export function findMissingScopes(grantedScopes: string[], requiredScopes: string[]): string[] {
+  const granted = new Set(grantedScopes);
+  return requiredScopes.filter((s) => !granted.has(s));
+}
+
+export function buildReauthUrl(vaultDir: string, preset?: ScopePreset): string {
+  const secret = readClientSecret(vaultDir);
+  if (!secret) return '';
+  const targetPreset = preset ?? readConfig(vaultDir).scopePreset ?? 'workspace';
+  const scopes = SCOPE_PRESETS[targetPreset] ?? SCOPE_PRESETS.workspace;
+  const client = new OAuth2Client({
+    clientId: secret.client_id,
+    clientSecret: secret.client_secret,
+    redirectUri: secret.redirect_uris[0] ?? 'http://127.0.0.1',
+  });
+  return client.generateAuthUrl({
+    access_type: 'offline',
+    prompt: 'consent',
+    include_granted_scopes: true,
+    scope: scopes,
+  });
+}
+
+export function getOAuthReauthState(vaultDir: string): {
+  needsReauth: boolean;
+  missingScopes: string[];
+  grantedScopes: string[];
+  preset: ScopePreset;
+  reauthUrl?: string;
+} {
+  const config = readConfig(vaultDir);
+  const preset: ScopePreset = config.scopePreset ?? 'workspace';
+  const tokens = readTokens(vaultDir);
+  const grantedScopes = parseScopeList(tokens?.scope);
+  if (!tokens?.access_token && !tokens?.refresh_token) {
+    return { needsReauth: false, missingScopes: [], grantedScopes, preset };
+  }
+  const targetScopes = SCOPE_PRESETS[preset] ?? SCOPE_PRESETS.workspace;
+  const missingScopes = findMissingScopes(grantedScopes, targetScopes);
+  if (missingScopes.length === 0) {
+    return { needsReauth: false, missingScopes: [], grantedScopes, preset };
+  }
+  const url = buildReauthUrl(vaultDir, preset);
+  return {
+    needsReauth: true,
+    missingScopes,
+    grantedScopes,
+    preset,
+    ...(url ? { reauthUrl: url } : {}),
+  };
+}
 
 export const GOOGLE_CLOUD_LINKS = {
   gcpCreateProject: 'https://console.cloud.google.com/projectcreate',
@@ -80,6 +150,16 @@ export const GOOGLE_CLOUD_LINKS = {
       url: 'https://console.cloud.google.com/apis/library/docs.googleapis.com',
     },
     {
+      id: 'sheets',
+      label: 'Google Sheets API',
+      url: 'https://console.cloud.google.com/apis/library/sheets.googleapis.com',
+    },
+    {
+      id: 'slides',
+      label: 'Google Slides API',
+      url: 'https://console.cloud.google.com/apis/library/slides.googleapis.com',
+    },
+    {
       id: 'tasks',
       label: 'Google Tasks API',
       url: 'https://console.cloud.google.com/apis/library/tasks.googleapis.com',
@@ -90,8 +170,13 @@ export const GOOGLE_CLOUD_LINKS = {
       url: 'https://console.cloud.google.com/apis/library/people.googleapis.com',
     },
     {
+      id: 'meet',
+      label: 'Google Meet REST API',
+      url: 'https://console.cloud.google.com/apis/library/meet.googleapis.com',
+    },
+    {
       id: 'notebook',
-      label: 'Gemini Notebook API (Preview)',
+      label: 'Gemini Notebook API',
       url: 'https://console.cloud.google.com/apis/library/notebook.googleapis.com',
     },
   ],

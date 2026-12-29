@@ -120,7 +120,7 @@ export async function aggregateProRadar(deps: RadarDependencies): Promise<ProRad
     latencyMs: notebooks.latencyMs,
     detail: notebooks.ok ? `${notebooks.value.length} notebooks` : notebooks.error,
     actionHint: !notebooks.ok
-      ? notebooks.hint ?? 'Preview API may require GCP access; use NotebookLM Chrome deep link.'
+      ? notebooks.hint ?? 'Check that notebook.googleapis.com is enabled in your GCP project, or open Gemini Notebook in Chrome.'
       : undefined,
   });
 

@@ -5,6 +5,7 @@ import {
   Gauge,
   HardDrive,
   Home,
+  Layers,
   Mail,
   ShieldCheck,
   SlidersHorizontal,
@@ -47,6 +48,7 @@ const GROUPS: NavGroup[] = [
   {
     labelKey: 'groupConfig',
     items: [
+      { id: 'surface', icon: Layers, labelKey: 'navSurface', accentVar: '--svc-agy-ink' },
       { id: 'setup', icon: SlidersHorizontal, labelKey: 'navSetup' },
       { id: 'agents', icon: Bot, labelKey: 'navAgents' },
     ],

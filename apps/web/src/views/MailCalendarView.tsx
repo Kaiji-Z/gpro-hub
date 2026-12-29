@@ -1,33 +1,23 @@
-import { Calendar, Plus, Search, ShieldCheck } from 'lucide-react';
+import { Calendar, Search, ShieldCheck, Video } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { AskAgentCard } from '../components/AskAgentCard';
 import type { ApiClient, CalendarEvent, GmailDetail, GmailSummary } from '../lib/api';
+import { openExternal } from '../lib/bridge';
 import { t, type Lang } from '../lib/i18n';
 
 interface MailCalendarViewProps {
   api: ApiClient;
   mode: 'demo' | 'live';
   lang: Lang;
-  onRefresh: () => Promise<void>;
   onNotify: (msg: string, tone?: 'ok' | 'info' | 'error') => void;
 }
 
-export function MailCalendarView({ api, mode, lang, onRefresh, onNotify }: MailCalendarViewProps) {
+export function MailCalendarView({ api, mode, lang, onNotify }: MailCalendarViewProps) {
   const [query, setQuery] = useState('in:inbox');
   const [messages, setMessages] = useState<GmailSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
   const [detail, setDetail] = useState<GmailDetail | null>(null);
-  const [draftBody, setDraftBody] = useState('');
-  const [savingDraft, setSavingDraft] = useState(false);
-
   const [events, setEvents] = useState<CalendarEvent[]>([]);
-  const [showNewEvent, setShowNewEvent] = useState(false);
-  const [evtTitle, setEvtTitle] = useState('');
-  const [evtStart, setEvtStart] = useState(() => {
-    const d = new Date(Date.now() + 2 * 3600_000);
-    d.setMinutes(0, 0, 0);
-    return d.toISOString().slice(0, 16);
-  });
-  const [evtLocation, setEvtLocation] = useState('');
 
   const loadMail = async (q: string) => {
     try {
@@ -63,10 +53,7 @@ export function MailCalendarView({ api, mode, lang, onRefresh, onNotify }: MailC
     }
     api
       .getGmailMessage(selectedId)
-      .then((res) => {
-        setDetail(res);
-        setDraftBody('');
-      })
+      .then((res) => setDetail(res))
       .catch((err) => onNotify(err instanceof Error ? err.message : String(err), 'error'));
   }, [selectedId, mode]);
 
@@ -75,61 +62,21 @@ export function MailCalendarView({ api, mode, lang, onRefresh, onNotify }: MailC
     return match ? match[1] : from;
   };
 
-  const handleSaveDraft = async () => {
-    if (!detail || !draftBody.trim()) return;
-    setSavingDraft(true);
-    try {
-      await api.createGmailDraft({
-        to: extractEmail(detail.from),
-        subject: detail.subject.startsWith('Re:') ? detail.subject : `Re: ${detail.subject}`,
-        body: draftBody.trim(),
-        threadId: detail.threadId,
-      });
-      setDraftBody('');
-      onNotify(
-        lang === 'zh' ? '已安全保存到 Gmail 草稿箱（不会自动发送）' : 'Saved safely to Gmail Drafts'
-      );
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : String(err), 'error');
-    } finally {
-      setSavingDraft(false);
-    }
-  };
-
-  const handleCreateEvent = async () => {
-    if (!evtTitle.trim() || !evtStart) return;
-    const startIso = new Date(evtStart).toISOString();
-    const endIso = new Date(new Date(evtStart).getTime() + 45 * 60_000).toISOString();
-    try {
-      await api.createCalendarEvent({
-        summary: evtTitle.trim(),
-        start: startIso,
-        end: endIso,
-        location: evtLocation.trim() || undefined,
-      });
-      setEvtTitle('');
-      setEvtLocation('');
-      setShowNewEvent(false);
-      await loadEvents();
-      await onRefresh();
-      onNotify(lang === 'zh' ? '日程已添加' : 'Event added');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : String(err), 'error');
-    }
-  };
+  const draftCli = detail
+    ? `gpro-hub gmail draft --to "${extractEmail(detail.from)}" --subject "${detail.subject.startsWith('Re:') ? detail.subject : `Re: ${detail.subject}`}" --thread-id "${detail.threadId}" --body "<reply>" --dry-run`
+    : 'gpro-hub gmail draft --to "<email>" --subject "Re: ..." --body "<reply>" --dry-run';
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-[24px] font-semibold tracking-tight">{t(lang, 'mailTitle')}</h1>
-        <p className="text-[14px] mt-1" style={{ color: 'var(--ink-secondary)' }}>
+        <p className="text-[14px] mt-1 max-w-[70ch]" style={{ color: 'var(--ink-secondary)' }}>
           {t(lang, 'mailSubtitle')}
         </p>
       </div>
 
-      {/* Apple Mail-like 2-Pane Reader */}
-      <div className="surface-panel overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[460px]">
-        {/* Left List Pane */}
+      {/* Read-only 2-Pane Mail Reader */}
+      <div className="surface-panel overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[420px]">
         <div
           className="lg:col-span-5 flex flex-col border-b lg:border-b-0 lg:border-r"
           style={{ borderColor: 'var(--border-hairline)' }}
@@ -157,7 +104,7 @@ export function MailCalendarView({ api, mode, lang, onRefresh, onNotify }: MailC
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto divider-list max-h-[380px] lg:max-h-[520px]">
+          <div className="flex-1 overflow-y-auto divider-list max-h-[380px] lg:max-h-[480px]">
             {messages.length === 0 && (
               <p className="text-[13px] p-5" style={{ color: 'var(--ink-muted)' }}>
                 {lang === 'zh' ? '没有找到匹配的邮件。' : 'No matching messages.'}
@@ -211,14 +158,25 @@ export function MailCalendarView({ api, mode, lang, onRefresh, onNotify }: MailC
           </div>
         </div>
 
-        {/* Right Reader + Draft Reply Pane */}
         <div className="lg:col-span-7 flex flex-col">
           {detail ? (
             <>
-              <div className="p-5 hairline-b">
+              <div className="p-5 hairline-b space-y-2">
                 <h2 className="text-[16px] font-semibold leading-snug">{detail.subject}</h2>
-                <div className="text-[13px] mt-1" style={{ color: 'var(--ink-secondary)' }}>
-                  {detail.from}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[13px]" style={{ color: 'var(--ink-secondary)' }}>
+                    {detail.from}
+                  </span>
+                  <span
+                    className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[12px] font-medium"
+                    style={{
+                      backgroundColor: 'var(--svc-drive-tint)',
+                      color: 'var(--svc-drive-ink)',
+                    }}
+                  >
+                    <ShieldCheck size={13} aria-hidden="true" />
+                    {t(lang, 'draftSafety')}
+                  </span>
                 </div>
               </div>
               <div className="flex-1 overflow-y-auto p-5">
@@ -229,40 +187,6 @@ export function MailCalendarView({ api, mode, lang, onRefresh, onNotify }: MailC
                   {detail.bodyText}
                 </pre>
               </div>
-              <div className="p-5 hairline-t space-y-3" style={{ backgroundColor: 'var(--bg-canvas)' }}>
-                <div
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-medium"
-                  style={{
-                    backgroundColor: 'var(--svc-drive-tint)',
-                    color: 'var(--svc-drive-ink)',
-                  }}
-                >
-                  <ShieldCheck size={14} aria-hidden="true" />
-                  {t(lang, 'draftSafety')}
-                </div>
-
-                <label htmlFor="mail-draft-body" className="sr-only">
-                  {t(lang, 'draftPlaceholder')}
-                </label>
-                <textarea
-                  id="mail-draft-body"
-                  rows={3}
-                  value={draftBody}
-                  onChange={(e) => setDraftBody(e.target.value)}
-                  placeholder={t(lang, 'draftPlaceholder')}
-                  className="field-input w-full p-3 resize-none"
-                />
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    disabled={savingDraft || !draftBody.trim()}
-                    onClick={() => void handleSaveDraft()}
-                    className="btn-primary"
-                  >
-                    {savingDraft ? t(lang, 'savingDraft') : t(lang, 'saveDraftBtn')}
-                  </button>
-                </div>
-              </div>
             </>
           ) : (
             <div className="flex-1 flex items-center justify-center p-8 text-[14px]" style={{ color: 'var(--ink-muted)' }}>
@@ -272,72 +196,33 @@ export function MailCalendarView({ api, mode, lang, onRefresh, onNotify }: MailC
         </div>
       </div>
 
-      {/* Calendar Section */}
+      {/* Upcoming Schedule (Read-only) */}
       <section className="surface-panel p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[16px] font-semibold flex items-center gap-2">
-            <Calendar size={17} aria-hidden="true" style={{ color: 'var(--svc-mail-ink)' }} />
-            {t(lang, 'scheduleHeading')}
-          </h2>
-          <button
-            type="button"
-            onClick={() => setShowNewEvent((v) => !v)}
-            className="btn-secondary"
-          >
-            <Plus size={14} aria-hidden="true" />
-            {t(lang, 'newEventBtn')}
-          </button>
-        </div>
-
-        {showNewEvent && (
-          <div className="surface-inset p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-            <div className="sm:col-span-2">
-              <label htmlFor="evt-title" className="block text-[12px] font-medium mb-1" style={{ color: 'var(--ink-secondary)' }}>
-                {lang === 'zh' ? '日程标题' : 'Event title'}
-              </label>
-              <input
-                id="evt-title"
-                type="text"
-                value={evtTitle}
-                onChange={(e) => setEvtTitle(e.target.value)}
-                placeholder={lang === 'zh' ? '例如：周会评审产品原型' : 'e.g. Design review'}
-                className="field-input w-full h-9 px-3"
-                style={{ backgroundColor: 'var(--bg-surface)' }}
-              />
-            </div>
-            <div>
-              <label htmlFor="evt-start" className="block text-[12px] font-medium mb-1" style={{ color: 'var(--ink-secondary)' }}>
-                {lang === 'zh' ? '开始时间' : 'Start time'}
-              </label>
-              <input
-                id="evt-start"
-                type="datetime-local"
-                value={evtStart}
-                onChange={(e) => setEvtStart(e.target.value)}
-                className="field-input w-full h-9 px-2.5 text-[13px]"
-                style={{ backgroundColor: 'var(--bg-surface)' }}
-              />
-            </div>
-            <button
-              type="button"
-              disabled={!evtTitle.trim()}
-              onClick={() => void handleCreateEvent()}
-              className="btn-primary h-9"
-            >
-              {lang === 'zh' ? '添加日程' : 'Create event'}
-            </button>
-          </div>
-        )}
+        <h2 className="text-[16px] font-semibold flex items-center gap-2">
+          <Calendar size={17} aria-hidden="true" style={{ color: 'var(--svc-mail-ink)' }} />
+          {t(lang, 'scheduleHeading')}
+        </h2>
 
         <div className="divider-list">
           {events.map((evt) => (
             <div key={evt.id} className="py-3 flex flex-wrap items-start justify-between gap-2">
-              <div>
+              <div className="space-y-1">
                 <div className="text-[14px] font-medium">{evt.summary}</div>
                 {evt.description && (
-                  <p className="text-[13px] mt-0.5 max-w-[65ch]" style={{ color: 'var(--ink-secondary)' }}>
+                  <p className="text-[13px] max-w-[65ch]" style={{ color: 'var(--ink-secondary)' }}>
                     {evt.description}
                   </p>
+                )}
+                {evt.meetLink && (
+                  <button
+                    type="button"
+                    onClick={() => void openExternal(evt.meetLink!)}
+                    className="inline-flex items-center gap-1.5 text-[12px] font-medium cursor-pointer"
+                    style={{ color: 'var(--svc-mail-ink)' }}
+                  >
+                    <Video size={13} aria-hidden="true" />
+                    {lang === 'zh' ? '在 Chrome 打开 Google Meet' : 'Join Google Meet in Chrome'}
+                  </button>
                 )}
               </div>
               <div className="text-right text-[12.5px] tabular-nums shrink-0" style={{ color: 'var(--ink-muted)' }}>
@@ -348,6 +233,33 @@ export function MailCalendarView({ api, mode, lang, onRefresh, onNotify }: MailC
           ))}
         </div>
       </section>
+
+      <AskAgentCard
+        lang={lang}
+        onNotify={onNotify}
+        commands={[
+          {
+            label: lang === 'zh' ? '安全起草邮件回复（仅存草稿）' : 'Create a draft reply (never sends)',
+            cli: draftCli,
+            mcp: 'gpro_gmail_create_draft',
+          },
+          {
+            label: lang === 'zh' ? '新建日程并附加 Google Meet' : 'Create Calendar event with Google Meet',
+            cli: 'gpro-hub calendar create --summary "Sync" --start "2026-12-30T10:00:00Z" --end "2026-12-30T10:45:00Z" --meet --dry-run',
+            mcp: 'gpro_calendar_create',
+          },
+          {
+            label: lang === 'zh' ? '创建独立 Google Meet 会议链接' : 'Create standalone Meet space',
+            cli: 'gpro-hub meet create --title "Quick Sync" --dry-run',
+            mcp: 'gpro_meet_create',
+          },
+          {
+            label: lang === 'zh' ? '查询近期联系人出生日期' : 'Check upcoming contact birthdays',
+            cli: 'gpro-hub people birthdays --days 30 --json',
+            mcp: 'gpro_people_birthdays',
+          },
+        ]}
+      />
     </div>
   );
 }

@@ -8,6 +8,7 @@ export type PageId =
   | 'notebook'
   | 'flow'
   | 'antigravity'
+  | 'surface'
   | 'setup'
   | 'agents';
 
@@ -25,8 +26,20 @@ const copy = {
     navNotebook: '知识库 Notebook',
     navFlow: 'Flow 创意工坊',
     navAntigravity: 'Antigravity 额度与编程',
+    navSurface: 'Agent 能力总表',
     navSetup: '3 分钟连接向导',
     navAgents: '接入 AI 助理',
+
+    askAgentTitle: '交给 Agent',
+    askAgentSubtitle: '本页面只负责观察状态；写操作已统一收口至 CLI 与 MCP，复制命令即可交给 AI 助理执行。',
+    copyCli: '复制命令',
+    copyMcp: '复制 MCP 工具名',
+    needsYouTitle: '需要你亲手做的事',
+    needsYouSubtitle: '仅保留无法由 Agent 代劳的人工步骤：OAuth 同意与重新授权、政策勾选、API 密钥创建与网页专属跳转。',
+    usBenefitsTitle: '美区与网页专属权益（Chrome 直达）',
+    usBenefitsSubtitle: '你的 Google AI Pro 账号（美区）包含以下网页端与实验权益，须由本人在 Chrome 中打开体验。',
+    surfaceTitle: 'Agent 能力总表',
+    surfaceSubtitle: '只读总览：单一注册表驱动 SKILL.md、CLI、MCP 与实时权限状态。',
 
     modeDemo: '体验模式',
     modeLive: '真实账号',
@@ -43,8 +56,8 @@ const copy = {
     directBadge: '本页直控',
     chromeBadge: 'Chrome 联动',
 
-    homeTitle: '我现在想做什么？',
-    homeSubtitle: '无需在十几个标签页之间来回切换，选一件今天想办的事直接开始。',
+    homeTitle: 'Google AI Pro 观察台',
+    homeSubtitle: 'gpro-hub 优先为 Agent 设计：这里聚焦状态总览、配额余量与需要你亲手完成的步骤。',
     quickMailTitle: '看今天邮件与日程',
     quickMailDesc: '浏览重点来信、安全起草回复，或一键生成今日早报',
     quickPodcastTitle: '把资料变成通勤播客',
@@ -69,11 +82,11 @@ const copy = {
     noEvents: '今天暂无日程安排。',
     noTasks: '太棒了，今天的待办都已经清零。',
 
-    workflowsTitle: '场景流水线',
-    workflowsSubtitle: '把几个 Google 产品串成一条顺手的 1→2→3 流水线，点击就能跑通。',
+    workflowsTitle: '场景流水线（只读预览）',
+    workflowsSubtitle: '查看今日早报与额度建议预览，执行步骤请复制命令交给 Agent，或点链接前往 Chrome。',
 
-    mailTitle: '邮件与日程',
-    mailSubtitle: '像 Apple 邮件一样安静读信，所有回复都会安全存为草稿，绝不自动发送。',
+    mailTitle: '邮件与日程（只读观察）',
+    mailSubtitle: '安静读信与查看日程与 Meet 链接；起草回复与建日程请交给 Agent（Gmail 始终仅存草稿）。',
     draftSafety: '安全保护：仅存为 Gmail 草稿，绝不自动发送',
     saveDraftBtn: '保存到 Gmail 草稿箱',
     savingDraft: '正在保存草稿...',
@@ -83,15 +96,15 @@ const copy = {
     scheduleHeading: '近期日程',
     newEventBtn: '新建日程',
 
-    driveTitle: '5TB 云盘与文档',
-    driveSubtitle: '看清你的 Google One 空间去哪了，一键整理成 4 个清晰文件夹。',
+    driveTitle: '5TB 云盘与文档（只读观察）',
+    driveSubtitle: '看清 Google One 空间分布与文档正文；建目录、写表格和生成幻灯片请交给 Agent。',
     initFoldersBtn: '一键初始化标准目录',
     allFiles: '全部文件',
     docReaderTitle: '文档在线阅读',
     sendToNotebook: '导入到知识库',
 
-    notebookTitle: '知识库 Notebook',
-    notebookSubtitle: '把想看的文章、YouTube 或长报告丢进来，攒够素材去 Chrome 一键生成播客。',
+    notebookTitle: 'Gemini Notebook 知识库',
+    notebookSubtitle: '浏览知识库与素材状态；新建与收录操作交给 Agent，听播客由你点链接去 Chrome。',
     intakeUrlTab: '粘贴网页 / YouTube',
     intakeTextTab: '粘贴文字 / 笔记',
     ingestBtn: '立即收录',
@@ -100,7 +113,7 @@ const copy = {
     createBtn: '新建',
 
     flowTitle: 'Flow 创意工坊',
-    flowSubtitle: '别浪费每天重置的 50 点免费额度，写好提示词包再去 Chrome 生成视频。',
+    flowSubtitle: '观察每日 50 点状态与提示词包；打卡与写包交给 Agent，生成视频由你在 Chrome 操作。',
     claimCreditsBtn: '记录今日已领 50 点',
     claimedTodayBtn: '今日已打卡',
     openFlowChrome: '在 Chrome 打开 Flow',
@@ -131,8 +144,20 @@ const copy = {
     navNotebook: 'Notebook',
     navFlow: 'Flow Studio',
     navAntigravity: 'Antigravity & Coding',
+    navSurface: 'Agent Surface',
     navSetup: '3-Min Setup',
     navAgents: 'Connect AI Bots',
+
+    askAgentTitle: 'Ask the agent',
+    askAgentSubtitle: 'This screen is observe-first. Write actions live in CLI and MCP — copy a command below for your agent.',
+    copyCli: 'Copy CLI',
+    copyMcp: 'Copy MCP tool',
+    needsYouTitle: 'Needs you',
+    needsYouSubtitle: 'Only steps that genuinely require a human: OAuth consent & re-auth, policy checkboxes, API key creation, and Chrome handoffs.',
+    usBenefitsTitle: 'US-Region & Web-Only Benefits (Chrome Handoffs)',
+    usBenefitsSubtitle: 'Included with your US Google AI Pro account; open directly in Chrome for hands-on use.',
+    surfaceTitle: 'Agent Surface',
+    surfaceSubtitle: 'Read-only inventory generated from the single core registry backing SKILL.md, CLI, and MCP.',
 
     modeDemo: 'Demo Data',
     modeLive: 'Connected',
@@ -149,8 +174,8 @@ const copy = {
     directBadge: 'Direct',
     chromeBadge: 'Chrome Bridge',
 
-    homeTitle: 'What would you like to do?',
-    homeSubtitle: 'Skip fifteen scattered browser tabs and start the task that matters right now.',
+    homeTitle: 'Google AI Pro Observer',
+    homeSubtitle: 'gpro-hub is built for agents first: observe live quotas, status, and benefits here, and handle only human-required steps.',
     quickMailTitle: 'Catch up on mail & schedule',
     quickMailDesc: 'Scan priority messages, draft safe replies, or compile a morning brief',
     quickPodcastTitle: 'Turn reading into a podcast',
@@ -175,11 +200,11 @@ const copy = {
     noEvents: 'No events scheduled today.',
     noTasks: 'Everything on your list is checked off.',
 
-    workflowsTitle: 'Workflows',
-    workflowsSubtitle: 'Step-by-step recipes that connect multiple Google AI Pro tools in one click.',
+    workflowsTitle: 'Workflows (Observe-First)',
+    workflowsSubtitle: 'Preview Morning Brief and quota tips here; dispatch pipeline actions via CLI/MCP or jump to Chrome.',
 
-    mailTitle: 'Mail & Calendar',
-    mailSubtitle: 'Read mail calmly in two panes. Replies save to Drafts only and are never auto-sent.',
+    mailTitle: 'Mail & Calendar (Observe)',
+    mailSubtitle: 'Read mail and inspect schedule + Meet links calmly. Ask your agent to draft replies (draft-only) or create events.',
     draftSafety: 'Safety guard: saves to Gmail Drafts only, never sends automatically',
     saveDraftBtn: 'Save to Gmail Drafts',
     savingDraft: 'Saving draft...',
@@ -189,15 +214,15 @@ const copy = {
     scheduleHeading: 'Upcoming schedule',
     newEventBtn: 'New event',
 
-    driveTitle: '5 TB Drive & Docs',
-    driveSubtitle: 'Track where your Google One storage goes and organize everything into four clean folders.',
+    driveTitle: '5 TB Drive & Docs (Observe)',
+    driveSubtitle: 'Inspect storage breakdown and read docs cleanly. Folder setup, Sheets, and Slides run via CLI/MCP.',
     initFoldersBtn: 'Set up standard folders',
     allFiles: 'All files',
     docReaderTitle: 'Document reader',
     sendToNotebook: 'Send to Notebook',
 
-    notebookTitle: 'Notebook',
-    notebookSubtitle: 'Collect articles, YouTube links, and notes here, then open Chrome to generate an Audio Overview.',
+    notebookTitle: 'Gemini Notebook',
+    notebookSubtitle: 'Inspect notebooks and sources; add links or notes via CLI/MCP, and open Chrome for Audio Overview.',
     intakeUrlTab: 'Web / YouTube URL',
     intakeTextTab: 'Paste Text / Notes',
     ingestBtn: 'Save to Notebook',
@@ -206,7 +231,7 @@ const copy = {
     createBtn: 'Create',
 
     flowTitle: 'Flow Studio',
-    flowSubtitle: 'Use your daily 50 free credits before reset. Prepare prompt packs locally and open Flow in Chrome.',
+    flowSubtitle: 'Track daily 50-credit status and saved prompt packs; log check-ins and packs via CLI/MCP, then launch Chrome.',
     claimCreditsBtn: 'Mark today claimed (50 cr)',
     claimedTodayBtn: 'Claimed today',
     openFlowChrome: 'Open Flow in Chrome',

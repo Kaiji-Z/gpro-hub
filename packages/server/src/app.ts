@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { GoogleApiError, type HubClient } from '@gpro-hub/core';
+import { GoogleApiError, NeedsReauthError, type HubClient } from '@gpro-hub/core';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { ZodError, z } from 'zod';
@@ -30,7 +30,10 @@ const MIME_TYPES: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-function sanitizeError(err: unknown): { status: number; body: { error: { code: string; message: string; hint?: string } } } {
+function sanitizeError(err: unknown): {
+  status: number;
+  body: Record<string, unknown>;
+} {
   if (err instanceof ZodError) {
     return {
       status: 400,
@@ -38,6 +41,19 @@ function sanitizeError(err: unknown): { status: number; body: { error: { code: s
         error: {
           code: 'VALIDATION_ERROR',
           message: err.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
+        },
+      },
+    };
+  }
+  if (err instanceof NeedsReauthError) {
+    return {
+      status: 403,
+      body: {
+        ...err.toPayload(),
+        error: {
+          code: 'NEEDS_REAUTH',
+          message: err.message,
+          hint: err.hint,
         },
       },
     };
@@ -123,8 +139,9 @@ export function createServerApp(options: CreateServerAppOptions): Hono {
     return c.json({ mode, canUseLive: hub.canUseLive() });
   });
 
-  // ---- Radar ----
+  // ---- Radar & Agent Surface ----
   app.get('/api/radar', async (c) => c.json(await hub.getProRadar()));
+  app.get('/api/surface', async (c) => c.json(await hub.getAgentSurface()));
 
   // ---- Setup Wizard ----
   app.get('/api/setup/status', async (c) => c.json(await hub.getSetupStatus()));
@@ -212,10 +229,22 @@ export function createServerApp(options: CreateServerAppOptions): Hono {
       description: z.string().optional(),
       location: z.string().optional(),
       attendees: z.array(z.string()).optional(),
+      withMeet: z.boolean().optional(),
       dryRun: z.boolean().optional(),
     });
     const input = schema.parse(await c.req.json());
     return c.json(await hub.createCalendarEvent(input));
+  });
+
+  // ---- Meet ----
+  app.post('/api/meet/spaces', async (c) => {
+    const schema = z.object({
+      title: z.string().optional(),
+      dryRun: z.boolean().optional(),
+    });
+    const raw = await c.req.json().catch(() => ({}));
+    const input = schema.parse(raw);
+    return c.json(await hub.createMeetSpace(input));
   });
 
   // ---- Drive ----
@@ -249,6 +278,60 @@ export function createServerApp(options: CreateServerAppOptions): Hono {
     });
     const input = schema.parse(await c.req.json());
     return c.json(await hub.createDoc(input));
+  });
+
+  // ---- Sheets ----
+  app.get('/api/sheets/:id', async (c) => {
+    const range = c.req.query('range');
+    if (!range) {
+      return c.json(
+        { error: { code: 'VALIDATION_ERROR', message: 'range query parameter is required' } },
+        400
+      );
+    }
+    return c.json(await hub.readSheet({ spreadsheetId: c.req.param('id'), range }));
+  });
+
+  app.put('/api/sheets/:id/values', async (c) => {
+    const schema = z.object({
+      range: z.string().min(1),
+      values: z.array(z.array(z.union([z.string(), z.number(), z.boolean(), z.null()]))),
+      valueInputOption: z.enum(['RAW', 'USER_ENTERED']).optional(),
+      dryRun: z.boolean().optional(),
+    });
+    const body = schema.parse(await c.req.json());
+    return c.json(
+      await hub.writeSheet({
+        spreadsheetId: c.req.param('id'),
+        range: body.range,
+        values: body.values.map((row) => row.map((v) => (v === null ? '' : String(v)))),
+        valueInputOption: body.valueInputOption,
+        dryRun: body.dryRun,
+      })
+    );
+  });
+
+  app.post('/api/sheets', async (c) => {
+    const schema = z.object({
+      title: z.string().min(1),
+      sheetTitles: z.array(z.string().min(1)).optional(),
+      dryRun: z.boolean().optional(),
+    });
+    const input = schema.parse(await c.req.json());
+    return c.json(await hub.createSpreadsheet(input));
+  });
+
+  // ---- Slides ----
+  app.get('/api/slides/:id', async (c) => c.json(await hub.readPresentation(c.req.param('id'))));
+
+  app.post('/api/slides', async (c) => {
+    const schema = z.object({
+      title: z.string().min(1),
+      outlineMarkdown: z.string().optional(),
+      dryRun: z.boolean().optional(),
+    });
+    const input = schema.parse(await c.req.json());
+    return c.json(await hub.createPresentation(input));
   });
 
   // ---- Tasks ----
@@ -289,10 +372,22 @@ export function createServerApp(options: CreateServerAppOptions): Hono {
     );
   });
 
-  // ---- Contacts ----
+  // ---- Contacts / People ----
   app.get('/api/contacts', async (c) => {
     const query = c.req.query('q') ?? '';
     return c.json({ contacts: await hub.searchContacts(query) });
+  });
+
+  app.get('/api/people/search', async (c) => {
+    const query = c.req.query('q') ?? '';
+    return c.json({ contacts: await hub.searchContacts(query) });
+  });
+
+  app.get('/api/people/birthdays', async (c) => {
+    const days = Number(c.req.query('days') ?? '30');
+    return c.json({
+      birthdays: await hub.listUpcomingBirthdays({ days: Number.isFinite(days) ? days : 30 }),
+    });
   });
 
   // ---- Gemini Notebook ----
@@ -349,6 +444,8 @@ export function createServerApp(options: CreateServerAppOptions): Hono {
 
   // ---- Antigravity CLI ----
   app.get('/api/antigravity/usage', async (c) => c.json(await hub.getAntigravityUsage()));
+  app.get('/api/antigravity/models', async (c) => c.json({ models: await hub.listAntigravityModels() }));
+  app.get('/api/antigravity/remote-status', async (c) => c.json(await hub.getAntigravityRemoteStatus()));
 
   // ---- Google Flow ----
   app.get('/api/flow/status', async (c) => c.json(await hub.getFlowStatus()));

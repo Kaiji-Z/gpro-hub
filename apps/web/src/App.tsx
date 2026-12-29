@@ -3,10 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HeaderBar } from './components/HeaderBar';
 import { Sidebar } from './components/Sidebar';
 import { Toast, type ToastMessage } from './components/Toast';
-import { ApiClient, type ProRadarReport, type SetupStatus } from './lib/api';
+import { ApiClient, type ProRadarReport, type SetupStatus, type UsWebBenefit } from './lib/api';
 import { isTauriDesktop, resolveApiBaseUrl } from './lib/bridge';
 import { t, type Lang, type PageId } from './lib/i18n';
 import { AgentsView } from './views/AgentsView';
+import { AgentSurfaceView } from './views/AgentSurfaceView';
 import { AntigravityView } from './views/AntigravityView';
 import { DriveDocsView } from './views/DriveDocsView';
 import { FlowStudioView } from './views/FlowStudioView';
@@ -31,6 +32,8 @@ export function App() {
 
   const [radar, setRadar] = useState<ProRadarReport | null>(null);
   const [setup, setSetup] = useState<SetupStatus | null>(null);
+  const [usWebBenefits, setUsWebBenefits] = useState<UsWebBenefit[]>([]);
+  const [toolCount, setToolCount] = useState<number>(36);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -68,9 +71,15 @@ export function App() {
     setLoading(true);
     setError('');
     try {
-      const [r, s] = await Promise.all([api.getRadar(), api.getSetupStatus()]);
+      const [r, s, surf] = await Promise.all([
+        api.getRadar(),
+        api.getSetupStatus(),
+        api.getAgentSurface(),
+      ]);
       setRadar(r);
       setSetup(s);
+      setUsWebBenefits(surf.usWebBenefits);
+      setToolCount(surf.totalCapabilities);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -183,18 +192,13 @@ export function App() {
 
             {radar && page === 'home' && (
               <HomeView
+                api={api}
                 radar={radar}
+                setup={setup}
+                usWebBenefits={usWebBenefits}
                 lang={lang}
                 onNavigate={setPage}
-                onToggleTask={async (id, completed, taskListId) => {
-                  await api.toggleTask(id, completed, taskListId);
-                  await refresh();
-                }}
-                onCreateTask={async (title) => {
-                  await api.createTask({ title });
-                  await refresh();
-                  notify(lang === 'zh' ? '已添加到待办' : 'Task added');
-                }}
+                onNotify={notify}
               />
             )}
 
@@ -203,7 +207,6 @@ export function App() {
                 api={api}
                 radar={radar}
                 lang={lang}
-                onRefresh={refresh}
                 onNotify={notify}
               />
             )}
@@ -213,7 +216,6 @@ export function App() {
                 api={api}
                 mode={radar.mode}
                 lang={lang}
-                onRefresh={refresh}
                 onNotify={notify}
               />
             )}
@@ -223,7 +225,6 @@ export function App() {
                 api={api}
                 mode={radar.mode}
                 lang={lang}
-                onNavigate={setPage}
                 onNotify={notify}
               />
             )}
@@ -233,26 +234,36 @@ export function App() {
                 api={api}
                 mode={radar.mode}
                 lang={lang}
-                onRefresh={refresh}
                 onNotify={notify}
               />
             )}
 
             {radar && page === 'flow' && (
               <FlowStudioView
-                api={api}
                 flow={radar.flow}
                 lang={lang}
-                onRefresh={refresh}
                 onNotify={notify}
               />
             )}
 
             {radar && page === 'antigravity' && (
               <AntigravityView
+                api={api}
                 antigravity={radar.antigravity}
+                mode={radar.mode}
                 lang={lang}
                 remoteUrl={setup?.links.antigravityRemote ?? 'https://antigravity.google/'}
+                onNotify={notify}
+              />
+            )}
+
+            {page === 'surface' && (
+              <AgentSurfaceView
+                api={api}
+                mode={radar?.mode ?? 'demo'}
+                lang={lang}
+                onNavigate={setPage}
+                onNotify={notify}
               />
             )}
 
@@ -267,7 +278,13 @@ export function App() {
             )}
 
             {page === 'agents' && (
-              <AgentsView setup={setup} lang={lang} onNotify={notify} />
+              <AgentsView
+                setup={setup}
+                toolCount={toolCount}
+                lang={lang}
+                onNavigate={setPage}
+                onNotify={notify}
+              />
             )}
           </div>
         </main>

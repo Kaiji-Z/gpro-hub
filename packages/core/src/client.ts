@@ -1,12 +1,19 @@
 import {
   GOOGLE_CLOUD_LINKS,
   SCOPE_PRESETS,
+  getOAuthReauthState,
   startLoopbackOAuthFlow,
   type LoopbackOAuthHandle,
 } from './auth/oauth.js';
 import { DemoStore } from './demo/mockProvider.js';
 import { aggregateProRadar } from './radar.js';
-import { probeAntigravityUsage } from './services/antigravity.js';
+import {
+  getAntigravityRemoteStatus as getAgyRemoteStatus,
+  inferQuotaPool,
+  listAntigravityModels as listAgyModels,
+  probeAntigravityUsage,
+  runAntigravityRemoteAgent as runAgyRemoteAgent,
+} from './services/antigravity.js';
 import * as calendarSvc from './services/calendar.js';
 import * as contactsSvc from './services/contacts.js';
 import * as docsSvc from './services/docs.js';
@@ -18,17 +25,31 @@ import {
   recordFlowCheckin,
 } from './services/flow.js';
 import * as gmailSvc from './services/gmail.js';
+import * as meetSvc from './services/meet.js';
 import * as notebookSvc from './services/notebook.js';
+import * as sheetsSvc from './services/sheets.js';
+import * as slidesSvc from './services/slides.js';
 import * as tasksSvc from './services/tasks.js';
+import { buildAgentSurfaceReport } from './surfaceRegistry.js';
 import { buildAntigravityQuotaPlan as buildQuotaPlan, buildMorningBriefFromRadar } from './scenarios.js';
 import type {
+  AgentSurfaceReport,
+  AntigravityModelInfo,
   AntigravityQuotaPlanResult,
+  AntigravityRemoteRunInput,
+  AntigravityRemoteRunResult,
+  AntigravityRemoteStatus,
   AntigravityUsage,
   CalendarEvent,
   ContactSummary,
   CreateCalendarEventInput,
   CreateDocInput,
   CreateDocResult,
+  CreateMeetSpaceInput,
+  CreatePresentationInput,
+  CreatePresentationResult,
+  CreateSpreadsheetInput,
+  CreateSpreadsheetResult,
   CreateTaskInput,
   DeepResearchIngestResult,
   DriveFile,
@@ -44,14 +65,20 @@ import type {
   GoogleDocContent,
   HubMode,
   HubModeOption,
+  MeetSpaceResult,
   MorningBriefResult,
   NotebookItem,
   NotebookSource,
+  PresentationContent,
   ProRadarReport,
   ScopePreset,
   SetupStatus,
+  SheetValuesResult,
+  SheetWriteInput,
+  SheetWriteResult,
   TaskItem,
   TaskList,
+  UpcomingBirthday,
 } from './types.js';
 import { getProxyStatus, initProxySupport } from './net/proxy.js';
 import {
@@ -144,6 +171,8 @@ export class HubClient {
       ? 'gpro-hub radar --json\ngpro-hub gmail draft --to you@example.com --subject "Hi" --body "Draft" --dry-run'
       : 'gpro-hub radar --demo --json\ngpro-hub gmail draft --to you@example.com --subject "Hi" --body "Draft" --dry-run';
 
+    const reauth = getOAuthReauthState(this.vaultDir);
+
     return {
       mode,
       preferredMode: config.preferredMode,
@@ -163,6 +192,9 @@ export class HubClient {
         scopes: tokens?.scope ? tokens.scope.split(/\s+/).filter(Boolean) : SCOPE_PRESETS[config.scopePreset],
         hasRefreshToken: Boolean(tokens?.refresh_token),
         expiresAt: tokens?.expiry_date,
+        needsReauth: reauth.needsReauth,
+        missingScopes: reauth.missingScopes,
+        ...(reauth.reauthUrl ? { reauthUrl: reauth.reauthUrl } : {}),
       },
       antigravity,
       proxy: proxy ?? getProxyStatus(),
@@ -241,6 +273,65 @@ export class HubClient {
     return probeAntigravityUsage();
   }
 
+  async listAntigravityModels(): Promise<AntigravityModelInfo[]> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.listAntigravityModels();
+    }
+    return listAgyModels();
+  }
+
+  async getAntigravityRemoteStatus(): Promise<AntigravityRemoteStatus> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.getAntigravityRemoteStatus();
+    }
+    return getAgyRemoteStatus();
+  }
+
+  async runAntigravityRemoteAgent(
+    input: AntigravityRemoteRunInput & { requireConfirm?: boolean; binPath?: string }
+  ): Promise<AntigravityRemoteRunResult> {
+    const usage = await this.getAntigravityUsage();
+    const poolInfo = inferQuotaPool(input.model);
+    const fiveHour =
+      usage.buckets.find((b) => b.id === (poolInfo.id === '3p' ? '3p-5h' : 'gemini-5h'))
+        ?.remainingPercent ?? null;
+    const weekly =
+      usage.buckets.find((b) => b.id === (poolInfo.id === '3p' ? '3p-weekly' : 'gemini-weekly'))
+        ?.remainingPercent ?? null;
+    const quotaPool = {
+      id: poolInfo.id,
+      name: poolInfo.name,
+      fiveHourRemainingPercent: fiveHour,
+      weeklyRemainingPercent: weekly,
+    };
+
+    if (input.requireConfirm && !input.confirm && !input.dryRun) {
+      return {
+        status: 'confirmation_required',
+        confirmed: false,
+        model: input.model?.trim() || 'default',
+        quotaPool,
+        message: `Confirmation required (confirm: true). Running this Remote Agent task will consume the ${poolInfo.name} quota pool (5h: ${fiveHour ?? '—'}% remaining, weekly: ${weekly ?? '—'}% remaining).`,
+      };
+    }
+
+    if (this.getMode() === 'demo' && !input.binPath) {
+      return {
+        status: input.dryRun ? 'dry_run' : 'succeeded',
+        confirmed: Boolean(input.confirm ?? true),
+        model: input.model?.trim() || 'gemini-pro-orchestrator-neon',
+        quotaPool,
+        conversationId: 'demo-remote-conv-1',
+        response: input.dryRun
+          ? `Dry run: would dispatch remote prompt (${input.prompt.length} chars) on ${poolInfo.name}.`
+          : `Demo mode: simulated Remote Agent response for prompt "${input.prompt.slice(0, 80)}".`,
+        durationMs: 120,
+      };
+    }
+
+    return runAgyRemoteAgent({ ...input, usage });
+  }
+
   // ---- Gmail (Draft-Only Rail) ----
   async searchGmail(options: { query?: string; maxResults?: number } = {}): Promise<GmailMessageSummary[]> {
     if (this.getMode() === 'demo') {
@@ -263,7 +354,7 @@ export class HubClient {
     return gmailSvc.createDraft(this.vaultDir, input);
   }
 
-  // ---- Calendar ----
+  // ---- Calendar & Meet ----
   async listCalendarEvents(options: { timeMin?: string; timeMax?: string; maxResults?: number } = {}): Promise<CalendarEvent[]> {
     if (this.getMode() === 'demo') {
       return this.demoStore.listCalendarEvents();
@@ -276,6 +367,13 @@ export class HubClient {
       return this.demoStore.createCalendarEvent(input);
     }
     return calendarSvc.createEvent(this.vaultDir, input);
+  }
+
+  async createMeetSpace(input: CreateMeetSpaceInput = {}): Promise<MeetSpaceResult> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.createMeetSpace(input);
+    }
+    return meetSvc.createMeetSpace(this.vaultDir, input);
   }
 
   // ---- Drive ----
@@ -329,6 +427,43 @@ export class HubClient {
     return docsSvc.createDocument(this.vaultDir, input);
   }
 
+  // ---- Sheets ----
+  async readSheet(options: { spreadsheetId: string; range: string }): Promise<SheetValuesResult> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.readSheet(options.spreadsheetId, options.range);
+    }
+    return sheetsSvc.readSheet(this.vaultDir, options);
+  }
+
+  async writeSheet(input: SheetWriteInput): Promise<SheetWriteResult> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.writeSheet(input);
+    }
+    return sheetsSvc.writeSheet(this.vaultDir, input);
+  }
+
+  async createSpreadsheet(input: CreateSpreadsheetInput): Promise<CreateSpreadsheetResult> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.createSpreadsheet(input);
+    }
+    return sheetsSvc.createSpreadsheet(this.vaultDir, input);
+  }
+
+  // ---- Slides ----
+  async createPresentation(input: CreatePresentationInput): Promise<CreatePresentationResult> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.createPresentation(input);
+    }
+    return slidesSvc.createPresentation(this.vaultDir, input);
+  }
+
+  async readPresentation(presentationId: string): Promise<PresentationContent> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.readPresentation(presentationId);
+    }
+    return slidesSvc.readPresentation(this.vaultDir, presentationId);
+  }
+
   // ---- Tasks ----
   async listTaskLists(): Promise<TaskList[]> {
     if (this.getMode() === 'demo') {
@@ -358,12 +493,19 @@ export class HubClient {
     return tasksSvc.toggleTask(this.vaultDir, options);
   }
 
-  // ---- Contacts ----
+  // ---- Contacts / People ----
   async searchContacts(query: string): Promise<ContactSummary[]> {
     if (this.getMode() === 'demo') {
       return this.demoStore.searchContacts(query);
     }
     return contactsSvc.searchContacts(this.vaultDir, query);
+  }
+
+  async listUpcomingBirthdays(options: { days?: number } = {}): Promise<UpcomingBirthday[]> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.listUpcomingBirthdays(options.days ?? 30);
+    }
+    return contactsSvc.listUpcomingBirthdays(this.vaultDir, options);
   }
 
   // ---- Gemini Notebook ----
@@ -527,7 +669,7 @@ export class HubClient {
     });
 
     steps.push({
-      label: 'Open NotebookLM Audio Overview',
+      label: 'Open Gemini Notebook Audio Overview',
       status: 'skipped',
       detail: 'Ready to launch in Chrome to trigger 2-host Audio Overview podcast.',
     });
@@ -584,6 +726,11 @@ export class HubClient {
     const mode = this.getMode();
     const usage = await this.getAntigravityUsage();
     return buildQuotaPlan(usage, mode, options.language ?? 'zh');
+  }
+
+  async getAgentSurface(): Promise<AgentSurfaceReport> {
+    const [radar, setup] = await Promise.all([this.getProRadar(), this.getSetupStatus()]);
+    return buildAgentSurfaceReport(radar, setup);
   }
 }
 

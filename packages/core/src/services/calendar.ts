@@ -1,8 +1,10 @@
+import crypto from 'node:crypto';
 import type { CalendarEvent, CreateCalendarEventInput } from '../types.js';
 import { getValidAccessToken } from '../auth/oauth.js';
 import { googleJsonFetch } from './http.js';
 
 const CALENDAR_API = 'https://www.googleapis.com/calendar/v3/calendars/primary';
+const CALENDAR_SCOPES = ['https://www.googleapis.com/auth/calendar'];
 
 interface RawCalendarEvent {
   id: string;
@@ -13,10 +15,15 @@ interface RawCalendarEvent {
   description?: string;
   attendees?: Array<{ email?: string }>;
   htmlLink?: string;
+  hangoutLink?: string;
+  conferenceData?: {
+    entryPoints?: Array<{ entryPointType?: string; uri?: string }>;
+  };
   status?: string;
 }
 
 function mapEvent(raw: RawCalendarEvent): CalendarEvent {
+  const videoEntry = raw.conferenceData?.entryPoints?.find((e) => e.entryPointType === 'video')?.uri;
   return {
     id: raw.id,
     summary: raw.summary ?? '(untitled event)',
@@ -26,6 +33,7 @@ function mapEvent(raw: RawCalendarEvent): CalendarEvent {
     description: raw.description,
     attendees: raw.attendees?.map((a) => a.email).filter((e): e is string => Boolean(e)),
     htmlLink: raw.htmlLink,
+    meetLink: raw.hangoutLink ?? videoEntry,
     status: raw.status,
   };
 }
@@ -67,14 +75,20 @@ export async function createEvent(
       location: input.location,
       description: input.description,
       attendees: input.attendees,
+      ...(input.withMeet ? { meetLink: 'https://meet.google.com/dry-run-meet' } : {}),
       status: 'dry_run',
     };
   }
 
   const { accessToken } = await getValidAccessToken(vaultDir);
-  const raw = await googleJsonFetch<RawCalendarEvent>(`${CALENDAR_API}/events`, {
+  const url = input.withMeet
+    ? `${CALENDAR_API}/events?conferenceDataVersion=1`
+    : `${CALENDAR_API}/events`;
+  const raw = await googleJsonFetch<RawCalendarEvent>(url, {
     service: 'calendar',
     method: 'POST',
+    vaultDir,
+    requiredScopes: CALENDAR_SCOPES,
     headers: {
       Authorization: `Bearer ${accessToken}`,
       'Content-Type': 'application/json',
@@ -87,6 +101,16 @@ export async function createEvent(
       end: { dateTime: input.end },
       ...(input.attendees?.length
         ? { attendees: input.attendees.map((email) => ({ email })) }
+        : {}),
+      ...(input.withMeet
+        ? {
+            conferenceData: {
+              createRequest: {
+                requestId: crypto.randomUUID(),
+                conferenceSolutionKey: { type: 'hangoutsMeet' },
+              },
+            },
+          }
         : {}),
     }),
   });

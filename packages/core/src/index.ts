@@ -11,7 +11,31 @@ export {
   sanitizeProxyUrl,
 } from './net/proxy.js';
 export * from './auth/oauth.js';
-export { GoogleApiError, sanitizeErrorResponseBody } from './services/http.js';
+export { GoogleApiError, NeedsReauthError, isInsufficientScopeResponse, sanitizeErrorResponseBody } from './services/http.js';
+export {
+  SHEETS_API,
+  SHEETS_SCOPES,
+  parseTabularValues,
+} from './services/sheets.js';
+export {
+  SLIDES_API,
+  SLIDES_SCOPES,
+  parseMarkdownOutline,
+} from './services/slides.js';
+export {
+  CONTACTS_SCOPES,
+  computeUpcomingBirthdays,
+} from './services/contacts.js';
+export {
+  MEET_API_V2,
+  MEET_SCOPES,
+} from './services/meet.js';
+export {
+  AGENT_SURFACE_REGISTRY,
+  US_WEB_BENEFITS,
+  buildAgentSurfaceReport,
+  renderSurfaceMarkdownTable,
+} from './surfaceRegistry.js';
 export {
   NOTEBOOK_API,
   parseNotebookListResponse,
@@ -19,9 +43,16 @@ export {
 } from './services/notebook.js';
 export {
   ANTIGRAVITY_REMOTE_URL,
+  getAntigravityRemoteStatus,
+  inferQuotaPool,
+  listAntigravityModels,
+  parseAntigravityModels,
+  parseAntigravityRemoteStatus,
   parseAntigravityUsage,
   probeAntigravityUsage,
   recommendAntigravityTier,
+  runAntigravityRemoteAgent,
+  sanitizeAgyOutput,
 } from './services/antigravity.js';
 export {
   FLOW_CHROME_URL,
