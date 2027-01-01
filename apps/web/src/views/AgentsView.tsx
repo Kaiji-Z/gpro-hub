@@ -67,7 +67,7 @@ export function AgentsView({ setup, toolCount, lang, onNavigate, onNotify }: Age
           <p className="text-[13.5px] max-w-[68ch]" style={{ color: 'var(--ink-secondary)' }}>
             {lang === 'zh'
               ? '把项目内的通用技能文件交给 Orca、Claude Code 或 Antigravity，它们就会自动遵循“仅存草稿”与先预览的安全规则。'
-              : 'Share the repository skill file with Orca, Claude Code, or Antigravity so they follow draft-only and dry-run safety rules automatically.'}
+              : 'Share the repository skill file with Orca, Claude Code, or Antigravity so they follow draft-first, confirmed-send, and dry-run safety rules automatically.'}
           </p>
           <pre className="code-block">{skillPath}</pre>
         </section>

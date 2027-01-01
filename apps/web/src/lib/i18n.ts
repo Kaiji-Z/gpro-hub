@@ -204,8 +204,8 @@ const copy = {
     workflowsSubtitle: 'Preview Morning Brief and quota tips here; dispatch pipeline actions via CLI/MCP or jump to Chrome.',
 
     mailTitle: 'Mail & Calendar (Observe)',
-    mailSubtitle: 'Read mail and inspect schedule + Meet links calmly. Ask your agent to draft replies (draft-only) or create events.',
-    draftSafety: 'Safety guard: saves to Gmail Drafts only, never sends automatically',
+    mailSubtitle: 'Read mail and inspect schedule + Meet links calmly. Ask your agent to draft replies (draft-first) or create events.',
+    draftSafety: 'Safety guard: saves to Gmail Drafts; sending requires explicit confirmation',
     saveDraftBtn: 'Save to Gmail Drafts',
     savingDraft: 'Saving draft...',
     draftPlaceholder: 'Write your reply. Review and send it inside Gmail when ready...',
