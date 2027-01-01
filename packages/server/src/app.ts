@@ -187,7 +187,7 @@ export function createServerApp(options: CreateServerAppOptions): Hono {
     return c.json(hub.setFlowHotfolder(body.path));
   });
 
-  // ---- Gmail (Draft-Only) ----
+  // ---- Gmail (Draft-First) ----
   app.get('/api/gmail/messages', async (c) => {
     const query = c.req.query('q') ?? 'in:inbox';
     const maxResults = Number(c.req.query('max') ?? '15');

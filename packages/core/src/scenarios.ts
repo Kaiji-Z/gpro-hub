@@ -72,7 +72,7 @@ export function buildMorningBriefFromRadar(
         ? radar.todayEvents.slice(0, 4).map((e) => `- **${e.summary}** (${e.start.slice(11, 16) || e.start})`)
         : ['- 暂无安排']),
       '',
-      '## 优先邮件（仅草稿回复保护）',
+      '## 优先邮件（默认草稿 + 显式确认发送保护）',
       ...(radar.priorityEmails.length
         ? radar.priorityEmails.slice(0, 4).map((m) => `- ${m.unread ? '[未读] ' : ''}**${m.subject}** — ${m.from}`)
         : ['- 暂无邮件']),
@@ -109,7 +109,7 @@ export function buildMorningBriefFromRadar(
       ? radar.todayEvents.slice(0, 4).map((e) => `- **${e.summary}** (${e.start.slice(11, 16) || e.start})`)
       : ['- No upcoming events']),
     '',
-    '## Priority Inbox (Draft-Only Safety Rail)',
+    '## Priority Inbox (Draft-First Safety Rail)',
     ...(radar.priorityEmails.length
       ? radar.priorityEmails.slice(0, 4).map((m) => `- ${m.unread ? '[UNREAD] ' : ''}**${m.subject}** — ${m.from}`)
       : ['- Inbox clear']),

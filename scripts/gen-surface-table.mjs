@@ -29,7 +29,7 @@ const DOMAIN_ORDER = [
 const DOMAIN_META = {
   core: { en: 'Core / Radar', zh: '核心 / 雷达' },
   antigravity: { en: 'Antigravity', zh: 'Antigravity' },
-  gmail: { en: 'Gmail (Draft-Only)', zh: 'Gmail（仅草稿）' },
+  gmail: { en: 'Gmail (Draft-First)', zh: 'Gmail（默认草稿 + 显式确认发送）' },
   calendar: { en: 'Calendar', zh: '日历' },
   meet: { en: 'Meet', zh: 'Meet 会议' },
   drive: { en: 'Drive (5 TB)', zh: 'Drive（5 TB）' },

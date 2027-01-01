@@ -95,7 +95,7 @@ describe('@gpro-hub/server HTTP API', () => {
     const surface = await app.request('/api/surface');
     expect(surface.status).toBe(200);
     const surfaceJson = await surface.json();
-    expect(surfaceJson.totalCapabilities).toBe(36);
+    expect(surfaceJson.totalCapabilities).toBe(58);
     expect(surfaceJson.usWebBenefits).toHaveLength(10);
 
     const sheetRead = await app.request('/api/sheets/demo-sheet-1?range=Summary!A1:C3');

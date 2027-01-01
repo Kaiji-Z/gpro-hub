@@ -140,17 +140,30 @@ export interface GmailMessageSummary {
   labels: string[];
 }
 
+export interface GmailAttachment {
+  id: string;
+  filename: string;
+  mimeType?: string;
+  sizeBytes?: number;
+}
+
 export interface GmailMessageDetail extends GmailMessageSummary {
   bodyText: string;
   bodyHtml?: string;
+  cc?: string;
+  messageIdHeader?: string;
+  attachments?: GmailAttachment[];
 }
 
 export interface GmailDraftInput {
-  to: string;
-  subject: string;
+  to?: string;
+  subject?: string;
   body: string;
   threadId?: string;
   inReplyTo?: string;
+  replyTo?: string;
+  replyAll?: boolean;
+  forward?: string;
   dryRun?: boolean;
 }
 
@@ -160,9 +173,54 @@ export interface GmailDraftResult {
   to: string;
   subject: string;
   body: string;
-  status: 'draft_created' | 'dry_run';
+  status: 'draft_created' | 'draft_updated' | 'dry_run';
   safetyNote: string;
   createdAt: string;
+  cc?: string;
+}
+
+export interface GmailUpdateDraftInput {
+  draftId: string;
+  to?: string;
+  subject?: string;
+  body: string;
+  cc?: string;
+  threadId?: string;
+  dryRun?: boolean;
+}
+
+export interface GmailTrashDraftResult {
+  draftId: string;
+  status: 'trashed' | 'dry_run';
+  dryRun?: boolean;
+  safetyNote: string;
+}
+
+export interface GmailSendResult {
+  draftId: string;
+  status: 'sent' | 'dry_run';
+  confirmed: boolean;
+  messageId?: string;
+  threadId?: string;
+  safetyNote: string;
+  dryRun?: boolean;
+}
+
+export interface GmailModifyResult {
+  messageIds: string[];
+  mode: 'archive' | 'mark_read' | 'label';
+  status: 'updated' | 'dry_run';
+  addedLabels?: string[];
+  removedLabels?: string[];
+  dryRun?: boolean;
+}
+
+export interface GmailDownloadAttachmentResult {
+  messageId: string;
+  attachmentId: string;
+  path: string;
+  sizeBytes: number;
+  dryRun?: boolean;
 }
 
 export interface NeedsReauthPayload {
@@ -187,6 +245,7 @@ export interface CalendarEvent {
   htmlLink?: string;
   meetLink?: string;
   status?: string;
+  myResponseStatus?: string;
 }
 
 export interface CreateCalendarEventInput {
@@ -198,6 +257,55 @@ export interface CreateCalendarEventInput {
   attendees?: string[];
   withMeet?: boolean;
   dryRun?: boolean;
+}
+
+export interface UpdateCalendarEventInput {
+  eventId: string;
+  summary?: string;
+  start?: string;
+  end?: string;
+  description?: string;
+  location?: string;
+  attendees?: string[];
+  dryRun?: boolean;
+}
+
+export interface DeleteCalendarEventResult {
+  eventId: string;
+  deleted: boolean;
+  status: 'deleted' | 'dry_run';
+  dryRun?: boolean;
+}
+
+export type CalendarResponseStatus = 'accepted' | 'declined' | 'tentative';
+
+export interface RespondCalendarEventInput {
+  eventId: string;
+  response: CalendarResponseStatus;
+  dryRun?: boolean;
+}
+
+export interface SuggestCalendarTimeInput {
+  attendees: string[];
+  durationMinutes: number;
+  timeMin?: string;
+  timeMax?: string;
+  maxSuggestions?: number;
+}
+
+export interface CalendarTimeSuggestion {
+  start: string;
+  end: string;
+}
+
+export interface SuggestCalendarTimeResult {
+  timeMin: string;
+  timeMax: string;
+  durationMinutes: number;
+  attendees: string[];
+  suggestions: CalendarTimeSuggestion[];
+  busy: Array<{ calendar: string; start: string; end: string }>;
+  note: string;
 }
 
 export interface CreateMeetSpaceInput {
@@ -235,6 +343,38 @@ export interface SheetWriteResult {
   updatedRows: number;
   updatedColumns: number;
   updatedCells: number;
+  dryRun?: boolean;
+}
+
+export interface SheetAppendInput {
+  spreadsheetId: string;
+  range: string;
+  values: string[][];
+  valueInputOption?: 'RAW' | 'USER_ENTERED';
+  dryRun?: boolean;
+}
+
+export type SheetUpsertRow = string[] | Record<string, string>;
+
+export interface SheetUpsertInput {
+  spreadsheetId: string;
+  key: string;
+  values: SheetUpsertRow[];
+  sheet?: string;
+  range?: string;
+  valueInputOption?: 'RAW' | 'USER_ENTERED';
+  dryRun?: boolean;
+}
+
+export interface SheetUpsertResult {
+  spreadsheetId: string;
+  sheetTitle: string;
+  key: string;
+  keyColumnIndex: number;
+  updated: number;
+  inserted: number;
+  totalRows: number;
+  note?: string;
   dryRun?: boolean;
 }
 
@@ -310,11 +450,117 @@ export interface DriveFile {
   folderLabel?: string;
 }
 
+export interface DriveReadInput {
+  fileId: string;
+  downloadPath?: string;
+}
+
+export interface DriveReadResult {
+  fileId: string;
+  name: string;
+  mimeType: string;
+  text?: string;
+  exportedMimeType?: string;
+  downloadedTo?: string;
+  sizeBytes?: number;
+  truncated?: boolean;
+  note?: string;
+}
+
+export interface DriveUploadInput {
+  localPath: string;
+  folderId?: string;
+  name?: string;
+  convert?: boolean;
+  dryRun?: boolean;
+}
+
+export interface DriveUploadResult {
+  id: string;
+  name: string;
+  mimeType: string;
+  sourceMimeType: string;
+  sizeBytes: number;
+  folderId?: string;
+  webViewLink?: string;
+  converted?: boolean;
+  dryRun?: boolean;
+}
+
+export interface DriveMkdirInput {
+  name: string;
+  parentId?: string;
+  dryRun?: boolean;
+}
+
+export interface DriveMoveInput {
+  fileId: string;
+  folderId: string;
+  dryRun?: boolean;
+}
+
+export interface DriveMoveResult {
+  fileId: string;
+  name?: string;
+  fromFolderIds?: string[];
+  toFolderId: string;
+  mimeType?: string;
+  webViewLink?: string;
+  status: 'moved' | 'dry_run';
+  dryRun?: boolean;
+}
+
+export type DriveShareRole = 'reader' | 'commenter' | 'writer';
+
+export interface DriveShareInput {
+  fileId: string;
+  emails: string[];
+  role: DriveShareRole;
+  dryRun?: boolean;
+}
+
+export interface DriveSharePermission {
+  email: string;
+  role: DriveShareRole;
+  permissionId?: string;
+  status: 'shared' | 'dry_run';
+}
+
+export interface DriveShareResult {
+  fileId: string;
+  role: DriveShareRole;
+  permissions: DriveSharePermission[];
+  dryRun?: boolean;
+}
+
 export interface EnsureFoldersResult {
   folders: DriveStandardFolders;
   created: string[];
   existing: string[];
   dryRun?: boolean;
+}
+
+export interface GoogleDocCommentReply {
+  id?: string;
+  content: string;
+  author?: string;
+  createdTime?: string;
+}
+
+export interface GoogleDocComment {
+  id: string;
+  content: string;
+  author?: string;
+  createdTime?: string;
+  resolved?: boolean;
+  quotedText?: string;
+  replies?: GoogleDocCommentReply[];
+}
+
+export interface GoogleDocSuggestion {
+  id: string;
+  type: 'insertion' | 'deletion' | 'style' | 'mixed';
+  text: string;
 }
 
 export interface GoogleDocContent {
@@ -325,6 +571,67 @@ export interface GoogleDocContent {
   revisionId?: string;
   webViewLink?: string;
   modifiedTime?: string;
+  comments?: GoogleDocComment[];
+  commentsError?: string;
+  suggestions?: GoogleDocSuggestion[];
+}
+
+export interface AppendDocInput {
+  documentId: string;
+  content: string;
+  dryRun?: boolean;
+}
+
+export interface AppendDocResult {
+  documentId: string;
+  appendedChars: number;
+  insertedIndex?: number;
+  revisionId?: string;
+  dryRun?: boolean;
+}
+
+export interface DocReplacePair {
+  old: string;
+  new: string;
+}
+
+export interface DocReplaceInput {
+  documentId: string;
+  pairs: DocReplacePair[];
+  suggest?: boolean;
+  dryRun?: boolean;
+}
+
+export interface DocReplacePairResult extends DocReplacePair {
+  occurrences: number;
+}
+
+export interface DocReplaceResult {
+  documentId: string;
+  mode: 'replace' | 'suggestion';
+  pairs: DocReplacePairResult[];
+  totalOccurrences: number;
+  commentsCreated?: number;
+  note?: string;
+  revisionId?: string;
+  dryRun?: boolean;
+}
+
+export interface DocCommentInput {
+  documentId: string;
+  quote: string;
+  body: string;
+  dryRun?: boolean;
+}
+
+export interface DocCommentResult {
+  documentId: string;
+  commentId?: string;
+  quote: string;
+  body: string;
+  anchored: boolean;
+  status: 'commented' | 'dry_run';
+  dryRun?: boolean;
 }
 
 export interface CreateDocInput {

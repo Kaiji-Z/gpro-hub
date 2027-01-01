@@ -69,7 +69,7 @@ export async function aggregateProRadar(deps: RadarDependencies): Promise<ProRad
 
   services.push({
     id: 'gmail',
-    name: 'Gmail (Draft-Only)',
+    name: 'Gmail (Draft-First)',
     status: gmail.ok ? okStatus : deps.oauthConfigured ? 'error' : 'unconfigured',
     latencyMs: gmail.latencyMs,
     detail: gmail.ok ? `${gmail.value.filter((m) => m.unread).length} unread · ${gmail.value.length} fetched` : gmail.error,
