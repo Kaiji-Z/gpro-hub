@@ -3,7 +3,7 @@
   "version": "0.1.5",
   "private": true,
   "type": "module",
-  "description": "Local-first Google AI Pro desktop workbench, observe-first web UI, CLI, and 36-tool MCP server — bring your own Desktop OAuth client, zero vendor servers.",
+  "description": "Local-first Google AI Pro desktop workbench, observe-first web UI, CLI, and 58-tool MCP server — bring your own Desktop OAuth client, zero vendor servers.",
   "license": "MIT",
   "homepage": "https://github.com/Kaiji-Z/gpro-hub#readme",
   "repository": {

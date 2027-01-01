@@ -4,7 +4,7 @@
 
 # gpro-hub
 
-**One local-first workbench and 36-tool MCP server for every Google AI Pro perk.**
+**One local-first workbench and 58-tool MCP server for every Google AI Pro perk.**
 
 Native desktop app for macOS, Windows, and Linux, observe-first web UI, structured CLI, and stdio MCP server — bring your own Desktop OAuth client, zero vendor servers, zero CASA audits.
 
@@ -37,8 +37,8 @@ Native desktop app for macOS, Windows, and Linux, observe-first web UI, structur
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="./docs/screenshots/agent-surface-dark.png" alt="Agent Surface registry showing all 36 capabilities" />
-      <br /><sub><b>Agent Surface (36 Capabilities)</b></sub>
+      <img src="./docs/screenshots/agent-surface-dark.png" alt="Agent Surface registry showing all 58 capabilities" />
+      <br /><sub><b>Agent Surface (58 Capabilities)</b></sub>
     </td>
     <td width="50%" align="center">
       <img src="./docs/screenshots/setup-wizard-light.png" alt="3-minute Google Cloud Desktop OAuth setup wizard" />
@@ -53,7 +53,7 @@ Native desktop app for macOS, Windows, and Linux, observe-first web UI, structur
 
 ## Why `gpro-hub`?
 
-- **Built for agents first** — All 36 capabilities are exposed through a structured CLI (`--json`, `--dry-run`), a stdio MCP server, and [`skills/gpro-hub/SKILL.md`](./skills/gpro-hub/SKILL.md), all generated from one typed registry (`AGENT_SURFACE_REGISTRY`).
+- **Built for agents first** — All 58 capabilities are exposed through a structured CLI (`--json`, `--dry-run`), a stdio MCP server, and [`skills/gpro-hub/SKILL.md`](./skills/gpro-hub/SKILL.md), all generated from one typed registry (`AGENT_SURFACE_REGISTRY`).
 - **Observe-first UI for humans** — A calm native desktop app and local web dashboard for watching quotas, inbox, schedule, files, and links. Interactive controls appear only for steps that genuinely require a human (OAuth consent, policy checkboxes, Chrome handoffs, and API key creation).
 - **Zero-secret 3-minute setup with an AI agent** — Bring your own free Google Cloud Desktop OAuth client (no credit card, no vendor relay, no CASA audit). Let an AI agent fill the repetitive Console forms while you personally handle sign-in, policy consent, JSON download, and blind import (`0600`).
 
@@ -63,11 +63,11 @@ Native desktop app for macOS, Windows, and Linux, observe-first web UI, structur
 
 | Domain | What You Get |
 | --- | --- |
-| **Gmail (Draft-Only)** | Search and read messages; create reply drafts — intentionally no send endpoint so a human always reviews and sends in Gmail. |
-| **Calendar & Meet** | List upcoming events and create events with optional `--meet` links via Calendar `conferenceData`; standalone Google Meet REST v2 space creation. |
-| **Drive (5 TB)** | Inspect full 5 TB storage breakdown, search files, and initialize 4 standard folders (`00_Inbox`, `01_DeepResearch`, `02_Flow_Media`, `03_Archives`). |
-| **Docs** | Read Google Docs as clean Markdown (great for Gemini Deep Research exports) and create new Docs in any Drive folder. |
-| **Sheets** | Create spreadsheets, read cell ranges in A1 notation, and write CSV or 2D JSON arrays with `--dry-run` preview. |
+| **Gmail (Draft-First)** | Search/read messages and attachments; create, reply, reply-all, forward, update, and trash drafts; archive, mark-read, and label messages (requires `gmail.modify`). Draft-first by default: the only send path is `gmail send <draftId> --confirm-send` / `gpro_gmail_send` (`confirmSend: true`), which sends an existing draft only and must only be called on explicit Owner instruction. |
+| **Calendar & Meet** | List/get/suggest-time/create/update/delete events, respond to invitations (`accept`/`decline`/`tentative`), and add `--meet` links via Calendar `conferenceData`; standalone Google Meet REST v2 space creation. |
+| **Drive (5 TB)** | Inspect full 5 TB storage breakdown, search/list files, read/export text (Docs/Sheets/Slides/PDF), upload (optional `--convert`), download originals, create folders, move files, share with roles, and initialize 4 standard folders (`00_Inbox`, `01_DeepResearch`, `02_Flow_Media`, `03_Archives`). |
+| **Docs** | Read Google Docs as clean Markdown with comments and pending suggestions, create Docs in any Drive folder, append text/Markdown, exact-text replace (with `--suggest` posting review comments), and comment on an exact quote. |
+| **Sheets** | Create spreadsheets, read cell ranges in A1 notation, write CSV or 2D JSON arrays, append rows, and upsert rows by key column with `--dry-run` preview. |
 | **Slides** | Build presentations directly from Markdown outlines (`#` / `##` headings and bullets) and read deck text plus speaker notes. |
 | **Tasks** | List, add, and toggle Google Tasks completion status from CLI, MCP, or workflows. |
 | **Contacts (People)** | Read-only contact search and upcoming birthday lookahead (`--days 30`) so morning triage never misses a date. |
@@ -187,18 +187,18 @@ Add this server entry to your client MCP config (replace `~/path/to/gpro-hub` wi
 }
 ```
 
-Pair it with [`skills/gpro-hub/SKILL.md`](./skills/gpro-hub/SKILL.md) so agents follow the draft-only Gmail guardrail, `--dry-run` previews, confirmation gates, and `needs_reauth` handling.
+Pair it with [`skills/gpro-hub/SKILL.md`](./skills/gpro-hub/SKILL.md) so agents follow the draft-first Gmail guardrail, explicit confirmed-send rule, `--dry-run` previews, confirmation gates, and `needs_reauth` handling.
 
 ---
 
-## Agent Surface (36 Tools)
+## Agent Surface (58 Tools)
 
 Generated directly from `AGENT_SURFACE_REGISTRY` in [`packages/core/src/surfaceRegistry.ts`](./packages/core/src/surfaceRegistry.ts) (run `pnpm gen:readme` after any registry edit).
 
 > **Note:** On `agy <= 1.6.5`, `antigravity remote-run` / `gpro_antigravity_remote_run` returns `status: "unsupported"` (upstream `--remote-agent` lacks `--print` support) along with a sanitized `promptFile`, `manualCommand` (`agy --remote-agent --model <id>`), and `https://antigravity.google.com/` handoff.
 
 <details>
-<summary><b>View all 36 capabilities grouped by domain</b></summary>
+<summary><b>View all 58 capabilities grouped by domain</b></summary>
 
 <!-- surface:start -->
 | Domain | Capability | CLI Command | MCP Tool | Human Step |
@@ -208,20 +208,42 @@ Generated directly from `AGENT_SURFACE_REGISTRY` in [`packages/core/src/surfaceR
 |  | List available Antigravity models | `gpro-hub antigravity models --json` | `gpro_antigravity_models` | — |
 |  | Check Remote Control daemon status | `gpro-hub antigravity remote-status --json` | `gpro_antigravity_remote_status` | — |
 |  | Dispatch Antigravity Remote Agent run | `gpro-hub antigravity remote-run --prompt-file <path> [--model <id>] [--timeout-s <n>]` | `gpro_antigravity_remote_run` | Run agy --remote-agent in a terminal or submit at https://antigravity.google.com/ until agy supports print mode |
-| **Gmail (Draft-Only)** | Search Gmail messages (read-only) | `gpro-hub gmail search [query] --json` | `gpro_gmail_search` | — |
+| **Gmail (Draft-First)** | Search Gmail messages (read-only) | `gpro-hub gmail search [query] --json` | `gpro_gmail_search` | — |
 |  | Read a Gmail message body | `gpro-hub gmail read <id> --json` | `gpro_gmail_read` | — |
-|  | Create Gmail draft (never sends) | `gpro-hub gmail draft --to <a> --subject <s> --body <b> [--dry-run]` | `gpro_gmail_create_draft` | Human reviews & sends in Gmail |
+|  | Create Gmail draft, reply, or forward (draft-first) | `gpro-hub gmail draft (--to <a> --subject <s> \| --reply-to <id> [--reply-all] \| --forward <id> --to <a>) --body <b> [--dry-run]` | `gpro_gmail_create_draft` | Human reviews & sends in Gmail, or explicitly confirms gmail send |
+|  | Update/replace an existing Gmail draft | `gpro-hub gmail update-draft <draftId> [--to <a>] [--subject <s>] --body <b> [--dry-run]` | `gpro_gmail_update_draft` | — |
+|  | Move Gmail draft to Trash (recoverable) | `gpro-hub gmail trash-draft <draftId> [--dry-run]` | `gpro_gmail_trash_draft` | Re-auth for gmail.modify scope |
+|  | Send an existing Gmail draft (explicit Owner confirmation only) | `gpro-hub gmail send <draftId> --confirm-send [--dry-run]` | `gpro_gmail_send` | Owner must explicitly instruct sending; pass --confirm-send / confirmSend: true |
+|  | Archive Gmail messages (remove INBOX) | `gpro-hub gmail archive <ids...> [--dry-run]` | `gpro_gmail_archive` | Re-auth for gmail.modify scope |
+|  | Mark Gmail messages as read | `gpro-hub gmail mark-read <ids...> [--dry-run]` | `gpro_gmail_mark_read` | Re-auth for gmail.modify scope |
+|  | Add/remove Gmail labels on messages | `gpro-hub gmail label <ids...> [--add <label>] [--remove <label>] [--dry-run]` | `gpro_gmail_label` | Re-auth for gmail.modify scope |
 | **Calendar** | List upcoming Calendar events | `gpro-hub calendar list --days 7 --json` | `gpro_calendar_list` | — |
 |  | Create Calendar event (optional --meet) | `gpro-hub calendar create --summary <t> --start <iso> --end <iso> [--meet] [--dry-run]` | `gpro_calendar_create` | — |
+|  | Get Calendar event details | `gpro-hub calendar get <eventId> --json` | `gpro_calendar_get` | — |
+|  | Suggest meeting times via freeBusy | `gpro-hub calendar suggest-time --with <emails...> --duration <minutes> --json` | `gpro_calendar_suggest_time` | — |
+|  | Update Calendar event fields | `gpro-hub calendar update <eventId> [--summary <t>] [--start <iso>] [--end <iso>] [--description <d>] [--location <l>] [--attendees <emails>] [--dry-run]` | `gpro_calendar_update` | — |
+|  | Delete Calendar event | `gpro-hub calendar delete <eventId> [--dry-run]` | `gpro_calendar_delete` | — |
+|  | Respond to Calendar invitation (accept/decline/tentative) | `gpro-hub calendar respond <eventId> --response accepted\|declined\|tentative [--dry-run]` | `gpro_calendar_respond` | — |
 | **Meet** | Create standalone Google Meet space | `gpro-hub meet create [--title <t>] [--dry-run]` | `gpro_meet_create` | Re-auth for meetings.space.created scope |
 | **Drive (5 TB)** | Inspect Drive 5 TB storage quota | `gpro-hub drive quota --json` | `gpro_drive_quota` | — |
 |  | Search Google Drive files | `gpro-hub drive search <query> --json` | `gpro_drive_search` | — |
 |  | Ensure 4 standard Drive folders | `gpro-hub drive init-folders [--dry-run]` | `gpro_drive_init_folders` | — |
-| **Docs** | Read Google Doc as Markdown | `gpro-hub docs read <documentId> --json` | `gpro_docs_read` | — |
+|  | List Drive files or folder contents | `gpro-hub drive list [folderId] --json` | `gpro_drive_list` | — |
+|  | Read/export Drive file as text or download original | `gpro-hub drive read <fileId> [--download <outPath>] --json` | `gpro_drive_read` | — |
+|  | Upload local file to Drive (optional --convert) | `gpro-hub drive upload <localPath> [--folder <id>] [--convert] [--dry-run]` | `gpro_drive_upload` | — |
+|  | Create Drive folder | `gpro-hub drive mkdir <name> [--parent <folderId>] [--dry-run]` | `gpro_drive_mkdir` | — |
+|  | Move Drive file to another folder | `gpro-hub drive move <fileId> <folderId> [--dry-run]` | `gpro_drive_move` | — |
+|  | Share Drive file (reader/commenter/writer) | `gpro-hub drive share <fileId> --with <emails...> --role reader\|commenter\|writer [--dry-run]` | `gpro_drive_share` | — |
+| **Docs** | Read Google Doc as Markdown with comments & pending suggestions | `gpro-hub docs read <documentId> --json` | `gpro_docs_read` | — |
 |  | Create Google Doc | `gpro-hub docs create --title <t> [--content <c>] [--dry-run]` | `gpro_docs_create` | — |
+|  | Append text/Markdown to Google Doc | `gpro-hub docs append <documentId> --content <text>\|--content-file <path\|-> [--dry-run]` | `gpro_docs_append` | — |
+|  | Exact-text replace in Google Doc (optional --suggest comments) | `gpro-hub docs replace <documentId> --pairs-file <json\|-> [--suggest] [--dry-run]` | `gpro_docs_replace` | — |
+|  | Comment on an exact quote in Google Doc | `gpro-hub docs comment <documentId> --on <quote> --body <text> [--dry-run]` | `gpro_docs_comment` | — |
 | **Sheets** | Read Google Sheets cell range | `gpro-hub sheets read <spreadsheetId> --range <A1:C10> --json` | `gpro_sheets_read` | Re-auth for spreadsheets scope |
 |  | Write values to Google Sheets | `gpro-hub sheets write <spreadsheetId> --range <A1:B2> --values-file <path\|csv> [--dry-run]` | `gpro_sheets_write` | Re-auth for spreadsheets scope |
 |  | Create a Google Spreadsheet | `gpro-hub sheets create --title <t> [--dry-run]` | `gpro_sheets_create` | Re-auth for spreadsheets scope |
+|  | Append rows to Google Sheets | `gpro-hub sheets append <spreadsheetId> --range <A1> --values <json>\|--values-file <path\|-> [--dry-run]` | `gpro_sheets_append` | Re-auth for spreadsheets scope |
+|  | Upsert Google Sheets rows by key column | `gpro-hub sheets upsert <spreadsheetId> --key <column> --values <json>\|--values-file <path\|-> [--dry-run]` | `gpro_sheets_upsert` | Re-auth for spreadsheets scope |
 | **Slides** | Create Slides deck from Markdown outline | `gpro-hub slides create --title <t> --outline-file <path> [--dry-run]` | `gpro_slides_create` | Re-auth for presentations scope |
 |  | Read text from Google Slides deck | `gpro-hub slides read <presentationId> --json` | `gpro_slides_read` | Re-auth for presentations scope |
 | **Tasks** | List Google Tasks | `gpro-hub tasks list --json` | `gpro_tasks_list` | — |
@@ -249,7 +271,7 @@ Generated directly from `AGENT_SURFACE_REGISTRY` in [`packages/core/src/surfaceR
 
 - **Local vault permissions** — `~/.gpro-hub/` is enforced `0700`; `config.json`, `client_secret.json`, `tokens.json`, and `flow_state.json` are written atomically with `0600`. Status endpoints and logs never echo raw secrets.
 - **Zero-CASA, loopback-only OAuth** — Uses your own Desktop OAuth client (`installed`); tokens never touch a vendor server. Local HTTP APIs bind strictly to `127.0.0.1` and OAuth callbacks enforce CSRF `state` + `S256` PKCE.
-- **Gmail is strictly draft-only** — There is intentionally no send-email method, CLI command, HTTP route, or MCP tool.
+- **Gmail is draft-first with an explicit confirmed-send path** — Creating/updating drafts, replies, forwards, trashing drafts, and archive/mark-read/label actions never send email. The only send path is `gpro-hub gmail send <draftId> --confirm-send` / `gpro_gmail_send` (`confirmSend: true`), which sends an existing draft only, supports `--dry-run`, and rejects unconfirmed calls (CLI exits non-zero; MCP returns an error). Agents may only send on explicit Owner instruction.
 - **Previewable writes & confirmation gates** — Mutating CLI commands and MCP tools support `--dry-run` / `dryRun: true`; `gpro_antigravity_remote_run` requires explicit `confirm: true` and reports the quota pool before execution (enforced in [`skills/gpro-hub/SKILL.md`](./skills/gpro-hub/SKILL.md)).
 - **No browser scraping & no telemetry** — Products without public APIs (Flow, Deep Research UI, Notebook Audio Overview, US Labs apps) use local hotfolders, Docs bridges, and browser deep links. Zero analytics or phone-home requests.
 - **Proxy auto-detect with loopback bypass** — Automatically honors macOS `scutil --proxy`, the Windows Internet Settings registry, and `GPRO_HUB_PROXY` / `HTTPS_PROXY` / `HTTP_PROXY`, forces bypass for `127.0.0.1,localhost,::1`, and enforces 20s network timeouts.
@@ -257,7 +279,7 @@ Generated directly from `AGENT_SURFACE_REGISTRY` in [`packages/core/src/surfaceR
 | What an AI Agent May Do | What Must Stay Human |
 | --- | --- |
 | Read quotas, inbox, calendar, Drive, Docs, Sheets, Slides, Tasks, Contacts, Notebooks | Sign in natively to Google (never share passwords) |
-| Create Gmail drafts, calendar events, Docs, Sheets, Slides, Tasks, Flow prompt packs (`--dry-run` supported) | Review and send Gmail drafts |
+| Create/reply/forward/update/archive/label Gmail drafts (draft-first, `--dry-run` supported), calendar events, Docs, Sheets, Slides, Tasks, Flow prompt packs | Review drafts; explicitly instruct and confirm any Gmail send (`--confirm-send` / `confirmSend: true`) |
 | Run `gpro-hub setup import-downloads --json` for blind secret import | Check the OAuth User Data Policy box, click **Download JSON → OK**, and click **Allow** |
 | Bridge Google Docs into Gemini Notebook & prepare `promptFile` / `manualCommand` | Generate Notebook Audio Overviews, claim/generate in Flow Chrome UI, create Gemini API keys in AI Studio |
 
@@ -271,7 +293,7 @@ flowchart LR
         Desktop["Desktop App (Tauri 2 · macOS / Windows / Linux)"]
         Web["Observe-First Web UI (React 19 + Tailwind v4)"]
         CLI["CLI (gpro-hub)"]
-        MCP["MCP Server (stdio, 36 tools)"]
+        MCP["MCP Server (stdio, 58 tools)"]
     end
 
     subgraph Local["127.0.0.1 Local Runtime"]
@@ -282,7 +304,7 @@ flowchart LR
     end
 
     subgraph Official["Official APIs & Safe Bridges"]
-        Google["Gmail (Draft-Only) · Calendar · Meet · Drive · Docs · Sheets · Slides · Tasks · People"]
+        Google["Gmail (Draft-First) · Calendar · Meet · Drive · Docs · Sheets · Slides · Tasks · People"]
         Notebook["Gemini Notebook API (v1)"]
         Agy["Local agy CLI (/usage, models, remote-control, --remote-agent)"]
         Chrome["Chrome Deep Links (Flow · Gemini Notebook · Deep Research · Remote Agents · US Labs)"]
@@ -305,7 +327,7 @@ flowchart LR
 
 - [`packages/core`](./packages/core) — `@gpro-hub/core`: Vault (`0700`/`0600`), OAuth PKCE + `needs_reauth` detection, proxy helper, official Google API & Gemini Notebook `v1` clients, `agy` integration, `AGENT_SURFACE_REGISTRY`, Flow hotfolder, Demo Mode provider, and workflow orchestrators.
 - [`packages/server`](./packages/server) — `@gpro-hub/server`: Hono HTTP API bound strictly to `127.0.0.1`, static UI serving, and Tauri sidecar handshake.
-- [`packages/cli`](./packages/cli) — `@gpro-hub/cli`: `gpro-hub` CLI (`--demo`, `--json`, `--dry-run`) and stdio MCP server (36 tools).
+- [`packages/cli`](./packages/cli) — `@gpro-hub/cli`: `gpro-hub` CLI (`--demo`, `--json`, `--dry-run`) and stdio MCP server (58 tools).
 - [`apps/web`](./apps/web) — `@gpro-hub/web`: React 19 + Tailwind v4 observe-first bilingual dashboard.
 - [`apps/desktop`](./apps/desktop) — `@gpro-hub/desktop`: Tauri 2 (Rust) desktop shell for macOS, Windows, and Linux, bundling the standalone server sidecar via `esbuild` plus an official Node.js runtime so installers run without a system Node.
 - [`skills/gpro-hub/SKILL.md`](./skills/gpro-hub/SKILL.md) — Universal agent skill and safety protocol.
@@ -315,6 +337,7 @@ flowchart LR
 
 ## Roadmap
 
+- [x] **Workspace parity** — 58-tool registry adding Gmail reply/reply-all/forward/update/trash/archive/label and explicitly confirmed send, Calendar get/suggest-time/update/delete/respond, Drive list/read/upload/mkdir/move/share, Docs append/replace/comment with comments & pending suggestions, and Sheets append/upsert.
 - [x] **v0.1.5** — Cross-platform desktop installers for macOS, Windows, and Linux with a bundled Node.js runtime, Windows proxy detection, and safe `.cmd` CLI spawning.
 - [x] **v0.1.4** — 36-tool unified CLI/MCP/`SKILL.md` registry, observe-first bilingual UI, Sheets/Slides/Contacts/Meet APIs, Gemini Notebook v1, Antigravity quotas & model list, zero-secret blind import, demo screenshots, and CI.
 - [ ] Native headless `agy --remote-agent --print` dispatch once upstream `agy` adds print-mode support.
