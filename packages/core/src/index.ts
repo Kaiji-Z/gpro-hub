@@ -18,6 +18,7 @@ export {
   SHEETS_API,
   SHEETS_SCOPES,
   parseTabularValues,
+  parseUpsertInput,
 } from './services/sheets.js';
 export {
   SLIDES_API,

@@ -33,7 +33,7 @@ export function App() {
   const [radar, setRadar] = useState<ProRadarReport | null>(null);
   const [setup, setSetup] = useState<SetupStatus | null>(null);
   const [usWebBenefits, setUsWebBenefits] = useState<UsWebBenefit[]>([]);
-  const [toolCount, setToolCount] = useState<number>(36);
+  const [toolCount, setToolCount] = useState<number>(58);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [toast, setToast] = useState<ToastMessage | null>(null);

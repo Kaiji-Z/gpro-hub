@@ -204,3 +204,126 @@ export async function googleJsonFetch<T>(
   }
   return JSON.parse(text) as T;
 }
+
+async function throwGoogleErrorResponse(params: {
+  response: Response;
+  text: string;
+  service: string;
+  vaultDir?: string;
+  requiredScopes?: string[];
+  hintOnStatus?: Record<number, string>;
+}): Promise<never> {
+  const { response, text, service, vaultDir, requiredScopes, hintOnStatus } = params;
+  const parsed = sanitizeErrorResponseBody(text, response.status, response.statusText);
+  if (response.status === 403) {
+    const grantedScopes = vaultDir ? parseScopeList(readTokens(vaultDir)?.scope) : [];
+    const missingScopes =
+      requiredScopes && grantedScopes.length > 0
+        ? findMissingScopes(grantedScopes, requiredScopes)
+        : requiredScopes && vaultDir && readTokens(vaultDir)
+          ? [...requiredScopes]
+          : [];
+    const isScopeError = isInsufficientScopeResponse(response.status, parsed.code, parsed.message, text);
+    if (isScopeError || missingScopes.length > 0) {
+      const preset: ScopePreset = vaultDir ? readConfig(vaultDir).scopePreset : 'workspace';
+      const effectiveMissing = missingScopes.length > 0 ? missingScopes : (requiredScopes ?? []);
+      throw new NeedsReauthError({
+        service,
+        missingScopes: effectiveMissing,
+        requiredScopes: requiredScopes ?? [],
+        grantedScopes,
+        authUrl: vaultDir ? buildReauthUrl(vaultDir, preset) : '',
+        preset,
+        message: parsed.message,
+        hint: hintOnStatus?.[403],
+      });
+    }
+  }
+  throw new GoogleApiError({
+    service,
+    status: response.status,
+    code: parsed.code,
+    message: parsed.message,
+    hint: hintOnStatus?.[response.status],
+  });
+}
+
+export async function googleTextFetch(
+  url: string,
+  init: {
+    service: string;
+    method?: string;
+    headers?: Record<string, string>;
+    timeoutMs?: number;
+    vaultDir?: string;
+    requiredScopes?: string[];
+    hintOnStatus?: Record<number, string>;
+  }
+): Promise<string> {
+  const { service, timeoutMs = 20_000, vaultDir, requiredScopes, hintOnStatus, ...rest } = init;
+  let response: Response;
+  try {
+    response = await proxyFetch(url, { ...rest, timeoutMs });
+  } catch (err) {
+    const e = err as Error & { name?: string; cause?: { code?: string } };
+    const isTimeout = e.name === 'TimeoutError' || e.name === 'AbortError';
+    throw new GoogleApiError({
+      service,
+      status: isTimeout ? 504 : 502,
+      code: isTimeout ? 'NETWORK_TIMEOUT' : e.cause?.code ?? 'NETWORK_ERROR',
+      message: isTimeout
+        ? `Request to Google ${service} timed out after ${Math.round(timeoutMs / 1000)}s.`
+        : `Unable to reach Google ${service}: ${e.message || 'network error'}`,
+      hint: 'Check your system proxy (macOS Network settings / Windows Internet Options) or set GPRO_HUB_PROXY (for example http://127.0.0.1:7890).',
+    });
+  }
+  const text = await response.text();
+  if (!response.ok) {
+    await throwGoogleErrorResponse({ response, text, service, vaultDir, requiredScopes, hintOnStatus });
+  }
+  return text;
+}
+
+export async function googleBytesFetch(
+  url: string,
+  init: {
+    service: string;
+    method?: string;
+    headers?: Record<string, string>;
+    timeoutMs?: number;
+    vaultDir?: string;
+    requiredScopes?: string[];
+    hintOnStatus?: Record<number, string>;
+  }
+): Promise<{ data: Buffer; contentType: string }> {
+  const { service, timeoutMs = 30_000, vaultDir, requiredScopes, hintOnStatus, ...rest } = init;
+  let response: Response;
+  try {
+    response = await proxyFetch(url, { ...rest, timeoutMs });
+  } catch (err) {
+    const e = err as Error & { name?: string; cause?: { code?: string } };
+    const isTimeout = e.name === 'TimeoutError' || e.name === 'AbortError';
+    throw new GoogleApiError({
+      service,
+      status: isTimeout ? 504 : 502,
+      code: isTimeout ? 'NETWORK_TIMEOUT' : e.cause?.code ?? 'NETWORK_ERROR',
+      message: isTimeout
+        ? `Request to Google ${service} timed out after ${Math.round(timeoutMs / 1000)}s.`
+        : `Unable to reach Google ${service}: ${e.message || 'network error'}`,
+      hint: 'Check your system proxy (macOS Network settings / Windows Internet Options) or set GPRO_HUB_PROXY (for example http://127.0.0.1:7890).',
+    });
+  }
+  const arrayBuffer = await response.arrayBuffer();
+  const data = Buffer.from(arrayBuffer);
+  if (!response.ok) {
+    await throwGoogleErrorResponse({
+      response,
+      text: data.toString('utf8'),
+      service,
+      vaultDir,
+      requiredScopes,
+      hintOnStatus,
+    });
+  }
+  return { data, contentType: response.headers.get('content-type') ?? '' };
+}

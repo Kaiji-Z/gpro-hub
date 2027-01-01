@@ -16,7 +16,7 @@ Google AI Pro subscribers and AI power users (primarily Chinese and English read
 
 ## Positioning
 
-Unlike browser-cookie scrapers or cloud-hosted SaaS aggregators, `gpro-hub` runs exclusively on `127.0.0.1`, stores credentials locally under `~/.gpro-hub/` (`0700`/`0600`), uses only official Google APIs with a draft-only Gmail safety rail, and provides honest local hotfolders and Chrome deep links for products without public APIs.
+Unlike browser-cookie scrapers or cloud-hosted SaaS aggregators, `gpro-hub` runs exclusively on `127.0.0.1`, stores credentials locally under `~/.gpro-hub/` (`0700`/`0600`), uses only official Google APIs with a draft-first Gmail safety rail (sending an existing draft requires explicit confirmation), and provides honest local hotfolders and Chrome deep links for products without public APIs.
 
 ## Surface Mode
 
@@ -33,7 +33,7 @@ We explicitly avoid:
 - Technical jargon on primary user screens (no "sidecar", "loopback", "payload", API version tags, or octal file modes on Home or product pages).
 - Nested bordered cards inside cards, decorative hero-metric walls, ALL-CAPS eyebrow labels above every heading, or emojis used as structural icons.
 - Hidden sub-tabs burying major Google products inside a single generic "Workspace" screen.
-- Silent auto-sending emails — Gmail stays draft-only with explicit visual reassurance.
+- Silent auto-sending emails — Gmail stays draft-first with explicit visual reassurance; sending an existing draft requires explicit confirmation.
 
 ## Accessibility & Inclusion
 

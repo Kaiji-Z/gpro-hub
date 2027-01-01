@@ -239,7 +239,7 @@ export function MailCalendarView({ api, mode, lang, onNotify }: MailCalendarView
         onNotify={onNotify}
         commands={[
           {
-            label: lang === 'zh' ? '安全起草邮件回复（仅存草稿）' : 'Create a draft reply (never sends)',
+            label: lang === 'zh' ? '安全起草邮件回复（默认仅草稿，发送需显式确认）' : 'Create a draft reply (draft-first; send needs confirmation)',
             cli: draftCli,
             mcp: 'gpro_gmail_create_draft',
           },

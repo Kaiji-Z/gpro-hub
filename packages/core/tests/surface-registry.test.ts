@@ -42,14 +42,14 @@ describe('Agent Surface Registry & US/Web Benefits', () => {
     }
   });
 
-  it('defines 36 unique capabilities aligned with SKILL.md and markdown renderer', () => {
-    expect(AGENT_SURFACE_REGISTRY).toHaveLength(36);
+  it('defines 58 unique capabilities aligned with SKILL.md and markdown renderer', () => {
+    expect(AGENT_SURFACE_REGISTRY).toHaveLength(58);
     const mcpNames = new Set(AGENT_SURFACE_REGISTRY.map((e) => e.mcpTool));
-    expect(mcpNames.size).toBe(36);
+    expect(mcpNames.size).toBe(58);
 
     const skillContent = fs.readFileSync(path.join(repoRoot, 'skills/gpro-hub/SKILL.md'), 'utf8');
     const tableEn = renderSurfaceMarkdownTable('en');
-    expect(tableEn.split('\n')).toHaveLength(38); // header + divider + 36 rows
+    expect(tableEn.split('\n')).toHaveLength(60); // header + divider + 58 rows
     for (const entry of AGENT_SURFACE_REGISTRY) {
       expect(skillContent).toContain(entry.mcpTool);
     }

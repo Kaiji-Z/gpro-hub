@@ -33,7 +33,7 @@ pnpm workspace (`packages/*`, `apps/*`). Node >= 20, pnpm >= 10. ESM; packages u
 
 Touch all of: core service + `HubClient` + `src/index.ts` export → `cli.ts` command → `mcp.ts` tool → `surfaceRegistry.ts` entry → `pnpm gen:readme` → manually add the tool name to `skills/gpro-hub/SKILL.md` (a test asserts every `mcpTool` appears there).
 
-The tool count `36` is hardcoded and must be bumped by hand in: `packages/cli/tests/cli-and-mcp.test.ts`, `packages/server/tests/api.test.ts` (`totalCapabilities`), `packages/core/tests/surface-registry.test.ts` (registry length and the `38`-line table), README prose outside the generated block in **both** `README.md` and `README.zh-CN.md` (title, heading, mermaid diagram, layout list), root `package.json` `description`, `SKILL.md` heading, and the `toolCount` default in `apps/web/src/App.tsx`.
+The tool count `58` is hardcoded and must be bumped by hand in: `packages/cli/tests/cli-and-mcp.test.ts`, `packages/server/tests/api.test.ts` (`totalCapabilities`), `packages/core/tests/surface-registry.test.ts` (registry length and the `60`-line table), README prose outside the generated block in **both** `README.md` and `README.zh-CN.md` (title, heading, mermaid diagram, layout list), root `package.json` `description`, `SKILL.md` heading, and the `toolCount` default in `apps/web/src/App.tsx`.
 
 ## Cross-platform rules
 
@@ -51,7 +51,7 @@ The tool count `36` is hardcoded and must be bumped by hand in: `packages/cli/te
 
 ## Invariants (enforced by tests and review)
 
-- Gmail is draft-only: never add a send method, CLI command, HTTP route, or MCP tool.
+- Gmail is draft-first: creating/updating drafts, replies, forwards, trashing drafts, and archive/mark-read/label actions never send email. The only send path is `gmail send <draftId> --confirm-send` / `gpro_gmail_send` with `confirmSend: true`; it may only send an existing draft, must support `--dry-run`, and must reject calls without explicit confirmation (CLI exits non-zero, MCP returns an error). Agents may only send on explicit Owner instruction; tests must assert the unconfirmed rejection.
 - Mutating CLI commands and MCP tools support `--dry-run` / `dryRun: true`. `gpro_antigravity_remote_run` requires `confirm: true` and reports the quota pool first; its description must contain `unsupported` and `agy <= 1.6.5` (tests assert this, tied to the upstream `agy` version).
 - HTTP listeners bind `127.0.0.1` only; OAuth is loopback with PKCE S256 + `state`.
 - No scraping, no telemetry: products without public APIs use hotfolders (`~/.gpro-hub/flow-hotfolder/`) or Chrome deep links.

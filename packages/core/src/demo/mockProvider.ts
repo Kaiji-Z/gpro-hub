@@ -1,9 +1,13 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import type {
   AntigravityModelInfo,
   AntigravityRemoteStatus,
   AntigravityUsage,
+  AppendDocInput,
+  AppendDocResult,
   CalendarEvent,
+  CalendarResponseStatus,
   ContactSummary,
   CreateCalendarEventInput,
   CreateDocInput,
@@ -15,8 +19,17 @@ import type {
   CreateSpreadsheetResult,
   CreateTaskInput,
   DriveFile,
+  DriveMkdirInput,
+  DriveMoveInput,
+  DriveMoveResult,
   DriveQuota,
+  DriveReadInput,
+  DriveReadResult,
+  DriveShareInput,
+  DriveShareResult,
   DriveStandardFolders,
+  DriveUploadInput,
+  DriveUploadResult,
   EnsureFoldersResult,
   FlowPromptPack,
   FlowStatus,
@@ -24,14 +37,33 @@ import type {
   GmailDraftResult,
   GmailMessageDetail,
   GmailMessageSummary,
+  GmailModifyResult,
+  GmailSendResult,
+  GmailTrashDraftResult,
+  GmailUpdateDraftInput,
+  GoogleDocComment,
   GoogleDocContent,
+  GoogleDocSuggestion,
   MeetSpaceResult,
   NotebookItem,
   NotebookSource,
   PresentationContent,
+  DocCommentInput,
+  DocCommentResult,
+  DocReplaceInput,
+  DocReplaceResult,
+  RespondCalendarEventInput,
+  SheetAppendInput,
+  SheetUpsertInput,
+  SheetUpsertResult,
+  SheetUpsertRow,
   SheetValuesResult,
   SheetWriteInput,
   SheetWriteResult,
+  SuggestCalendarTimeInput,
+  SuggestCalendarTimeResult,
+  DeleteCalendarEventResult,
+  UpdateCalendarEventInput,
   TaskItem,
   TaskList,
   UpcomingBirthday,
@@ -146,6 +178,20 @@ export class DemoStore {
         labels: ['INBOX'],
         bodyText:
           'Confirming we want 16:9 widescreen cinematic takes for the launch trailer and 9:16 cuts for Reels/Shorts. Drop the rendered clips into flow-hotfolder/outputs when ready.',
+      },
+    ];
+
+    this.drafts = [
+      {
+        id: 'demo-draft-1',
+        threadId: 'thread-101',
+        to: 'maya@arcstudio.dev',
+        subject: 'Re: Local-First AI Pro Workbench — Beta Feedback',
+        body: 'Hi Maya,\n\nThanks for testing the demo dashboard! Draft-first stays the default, and every send requires explicit confirmation.\n\nBest,\nDemo',
+        status: 'draft_created',
+        safetyNote:
+          'Draft-first safety rail active: saved to Gmail Drafts (Demo Mode), never auto-sent. Sending requires explicit gmail send --confirm-send / confirmSend: true.',
+        createdAt: isoFromNow(-20 * 60_000),
       },
     ];
 
@@ -306,6 +352,23 @@ export class DemoStore {
             '- Track daily Flow 50-credit allocations inside a local hotfolder.',
             '- Launch async coding sessions via Antigravity Remote Agents while monitoring 5h/weekly quotas.',
           ].join('\n'),
+          comments: [
+            {
+              id: 'demo-comment-1',
+              content: 'Please double-check the 41% latency reduction figure before publishing.',
+              author: 'Maya Chen',
+              createdTime: isoFromNow(-2 * 3600_000),
+              resolved: false,
+              quotedText: '41% latency reduction',
+            },
+          ],
+          suggestions: [
+            {
+              id: 'demo-suggestion-1',
+              type: 'insertion',
+              text: '[pending edit: add benchmark footnote]',
+            },
+          ],
         },
       ],
       [
@@ -456,7 +519,7 @@ export class DemoStore {
             {
               objectId: 'slide-2',
               index: 2,
-              title: '36 MCP Tools',
+              title: '58 MCP Tools',
               bodyText: '• Sheets, Slides, People, Meet\n• Antigravity Remote Agents',
             },
           ],
@@ -653,14 +716,43 @@ export class DemoStore {
   }
 
   createGmailDraft(input: GmailDraftInput): GmailDraftResult {
+    let to = input.to ?? '';
+    let cc: string | undefined;
+    let subject = input.subject ?? '';
+    let body = input.body;
+    let threadId = input.threadId;
+    let inReplyTo = input.inReplyTo;
+    if (input.replyTo) {
+      const original = this.emails.find((m) => m.id === input.replyTo);
+      if (!original) throw new Error(`Demo email "${input.replyTo}" not found.`);
+      const match = original.from.match(/<([^<>]+)>/);
+      to = to || (match ? match[1] : original.from).trim();
+      if (!subject) subject = /^re\s*:/i.test(original.subject) ? original.subject : `Re: ${original.subject}`;
+      threadId = threadId ?? original.threadId;
+      inReplyTo = original.messageIdHeader ?? `<${original.id}@demo.gpro-hub>`;
+      if (input.replyAll && original.to && !original.to.toLowerCase().includes('you@gmail.com')) {
+        cc = original.to;
+      }
+    } else if (input.forward) {
+      if (!to.trim()) throw new Error('Forward draft requires --to <email> (to) recipient.');
+      const original = this.emails.find((m) => m.id === input.forward);
+      if (!original) throw new Error(`Demo email "${input.forward}" not found.`);
+      if (!subject) subject = /^fwd?\s*:/i.test(original.subject) ? original.subject : `Fwd: ${original.subject}`;
+      body = `${body}\n\n---------- Forwarded message ----------\nFrom: ${original.from}\nSubject: ${original.subject}\n\n${original.bodyText}`;
+    } else {
+      if (!to.trim()) throw new Error('Draft requires --to <email> (or use --reply-to / --forward).');
+      if (!subject.trim()) throw new Error('Draft requires --subject <subject> (or use --reply-to / --forward).');
+    }
     const result: GmailDraftResult = {
       id: `demo-draft-${this.drafts.length + 1}`,
-      threadId: input.threadId,
-      to: input.to,
-      subject: input.subject,
-      body: input.body,
+      threadId,
+      to,
+      subject,
+      body,
+      cc,
       status: input.dryRun ? 'dry_run' : 'draft_created',
-      safetyNote: 'Draft-only safety rail active: saved to Gmail Drafts (Demo Mode), never auto-sent.',
+      safetyNote:
+        'Draft-first safety rail active: saved to Gmail Drafts (Demo Mode), never auto-sent. Sending requires explicit gmail send --confirm-send / confirmSend: true.',
       createdAt: new Date().toISOString(),
     };
     if (!input.dryRun) {
@@ -897,9 +989,15 @@ export class DemoStore {
         wordCount: 9,
         modifiedTime: file.modifiedTime,
         webViewLink: file.webViewLink,
+        comments: [],
+        suggestions: [],
       };
     }
-    return { ...found };
+    return {
+      ...found,
+      comments: found.comments ?? [],
+      suggestions: found.suggestions ?? [],
+    };
   }
 
   createDoc(input: CreateDocInput): CreateDocResult {
@@ -1059,6 +1157,621 @@ export class DemoStore {
       }
     }
     return src;
+  }
+
+  // ---- Gmail enhancements (draft-first + explicit confirmed send) ----
+  updateGmailDraft(input: GmailUpdateDraftInput): GmailDraftResult {
+    const found = this.drafts.find((d) => d.id === input.draftId);
+    if (!found) throw new Error(`Demo draft "${input.draftId}" not found.`);
+    const safetyNote =
+      'Draft-first safety rail active: updated draft stays in Gmail Drafts (Demo Mode), never auto-sent.';
+    const updated: GmailDraftResult = {
+      ...found,
+      to: input.to ?? found.to,
+      subject: input.subject ?? found.subject,
+      body: input.body,
+      cc: input.cc ?? found.cc,
+      threadId: input.threadId ?? found.threadId,
+      status: input.dryRun ? 'dry_run' : 'draft_updated',
+      safetyNote,
+      createdAt: new Date().toISOString(),
+    };
+    if (!input.dryRun) {
+      const idx = this.drafts.findIndex((d) => d.id === input.draftId);
+      this.drafts[idx] = updated;
+    }
+    return updated;
+  }
+
+  trashGmailDraft(draftId: string, dryRun = false): GmailTrashDraftResult {
+    const safetyNote = 'Draft moved to Gmail Trash (recoverable); gpro-hub never permanently deletes drafts.';
+    if (dryRun) return { draftId, status: 'dry_run', dryRun: true, safetyNote };
+    const idx = this.drafts.findIndex((d) => d.id === draftId);
+    if (idx === -1) throw new Error(`Demo draft "${draftId}" not found.`);
+    this.drafts.splice(idx, 1);
+    return { draftId, status: 'trashed', safetyNote };
+  }
+
+  sendGmailDraft(input: { draftId: string; confirmSend?: boolean; dryRun?: boolean }): GmailSendResult {
+    if (input.confirmSend !== true) {
+      throw new Error(
+        'Refusing to send email: explicit confirmation is required (CLI: --confirm-send, MCP: confirmSend: true). Default workflow is draft-first; only send when the Owner explicitly instructs you to send this existing draft.'
+      );
+    }
+    const safetyNote =
+      'Sent an existing Gmail draft only after explicit confirmation (--confirm-send / confirmSend: true).';
+    if (input.dryRun) {
+      return { draftId: input.draftId, status: 'dry_run', confirmed: true, safetyNote, dryRun: true };
+    }
+    const idx = this.drafts.findIndex((d) => d.id === input.draftId);
+    if (idx === -1) throw new Error(`Demo draft "${input.draftId}" not found.`);
+    const draft = this.drafts.splice(idx, 1)[0];
+    return {
+      draftId: draft.id,
+      status: 'sent',
+      confirmed: true,
+      messageId: `demo-sent-${Date.now()}`,
+      threadId: draft.threadId ?? `demo-thread-${Date.now()}`,
+      safetyNote,
+    };
+  }
+
+  modifyGmailMessages(
+    messageIds: string[],
+    options: { mode: 'archive' | 'mark_read' | 'label'; add?: string[]; remove?: string[]; dryRun?: boolean }
+  ): GmailModifyResult {
+    if (messageIds.length === 0) throw new Error('At least one Gmail message ID is required.');
+    const add = options.add?.filter(Boolean) ?? [];
+    const remove = options.remove?.filter(Boolean) ?? [];
+    if (options.mode === 'label' && add.length === 0 && remove.length === 0) {
+      throw new Error('Label command requires at least one --add or --remove label.');
+    }
+    const removeLabels =
+      options.mode === 'archive'
+        ? ['INBOX']
+        : options.mode === 'mark_read'
+          ? ['UNREAD']
+          : remove;
+    if (options.dryRun) {
+      return {
+        messageIds,
+        mode: options.mode,
+        status: 'dry_run',
+        addedLabels: add,
+        removedLabels: removeLabels,
+        dryRun: true,
+      };
+    }
+    const found = this.emails.filter((m) => messageIds.includes(m.id));
+    if (found.length === 0) throw new Error(`Demo Gmail message not found: ${messageIds.join(', ')}`);
+    for (const msg of found) {
+      const labels = new Set(msg.labels);
+      for (const label of removeLabels) labels.delete(label);
+      for (const label of add) labels.add(label);
+      msg.labels = Array.from(labels);
+      msg.unread = labels.has('UNREAD');
+    }
+    return {
+      messageIds,
+      mode: options.mode,
+      status: 'updated',
+      addedLabels: add,
+      removedLabels: removeLabels,
+    };
+  }
+
+  // ---- Calendar enhancements ----
+  getCalendarEvent(eventId: string): CalendarEvent {
+    const found = this.events.find((e) => e.id === eventId);
+    if (!found) throw new Error(`Demo calendar event "${eventId}" not found.`);
+    return { ...found };
+  }
+
+  updateCalendarEvent(input: UpdateCalendarEventInput): CalendarEvent {
+    const found = this.events.find((e) => e.id === input.eventId);
+    if (!found) throw new Error(`Demo calendar event "${input.eventId}" not found.`);
+    const hasChange =
+      input.summary !== undefined ||
+      input.start !== undefined ||
+      input.end !== undefined ||
+      input.description !== undefined ||
+      input.location !== undefined ||
+      input.attendees !== undefined;
+    if (!hasChange) {
+      throw new Error('calendar update requires at least one field to change.');
+    }
+    const preview: CalendarEvent = {
+      ...found,
+      ...(input.summary !== undefined ? { summary: input.summary } : {}),
+      ...(input.start !== undefined ? { start: input.start } : {}),
+      ...(input.end !== undefined ? { end: input.end } : {}),
+      ...(input.description !== undefined ? { description: input.description } : {}),
+      ...(input.location !== undefined ? { location: input.location } : {}),
+      ...(input.attendees !== undefined ? { attendees: input.attendees } : {}),
+      status: input.dryRun ? 'dry_run' : found.status ?? 'confirmed',
+    };
+    if (!input.dryRun) Object.assign(found, preview, { status: found.status ?? 'confirmed' });
+    return preview;
+  }
+
+  deleteCalendarEvent(eventId: string, dryRun = false): DeleteCalendarEventResult {
+    if (dryRun) return { eventId, deleted: false, status: 'dry_run', dryRun: true };
+    const idx = this.events.findIndex((e) => e.id === eventId);
+    if (idx === -1) throw new Error(`Demo calendar event "${eventId}" not found.`);
+    this.events.splice(idx, 1);
+    return { eventId, deleted: true, status: 'deleted' };
+  }
+
+  respondCalendarEvent(input: RespondCalendarEventInput): CalendarEvent {
+    const allowed: CalendarResponseStatus[] = ['accepted', 'declined', 'tentative'];
+    if (!allowed.includes(input.response)) {
+      throw new Error(`Invalid response "${input.response}". Use accepted, declined, or tentative.`);
+    }
+    const found = this.events.find((e) => e.id === input.eventId);
+    if (!found) throw new Error(`Demo calendar event "${input.eventId}" not found.`);
+    if (!found.attendees || found.attendees.length === 0) {
+      throw new Error(`Calendar event "${input.eventId}" has no attendees to respond to.`);
+    }
+    if (input.dryRun) {
+      return { ...found, status: 'dry_run', myResponseStatus: input.response };
+    }
+    found.myResponseStatus = input.response;
+    return { ...found };
+  }
+
+  suggestCalendarTime(input: SuggestCalendarTimeInput): SuggestCalendarTimeResult {
+    const attendees = Array.from(new Set(input.attendees.map((e) => e.trim()).filter(Boolean)));
+    if (attendees.length === 0) throw new Error('suggest-time requires at least one attendee email (--with).');
+    const duration = Number(input.durationMinutes);
+    if (!Number.isFinite(duration) || duration <= 0) {
+      throw new Error('suggest-time requires a positive --duration <minutes>.');
+    }
+    const now = new Date();
+    const defaultStart = new Date(now.getTime() + 60 * 60_000);
+    defaultStart.setUTCMinutes(Math.ceil(defaultStart.getUTCMinutes() / 30) * 30, 0, 0);
+    const timeMin = input.timeMin ?? defaultStart.toISOString();
+    const timeMax = input.timeMax ?? new Date(new Date(timeMin).getTime() + 7 * 86_400_000).toISOString();
+    const maxSuggestions = Math.max(1, Math.min(input.maxSuggestions ?? 5, 20));
+    const suggestions: Array<{ start: string; end: string }> = [];
+    const durationMs = duration * 60_000;
+    const slotStep = 30 * 60_000;
+    let cursor = Math.ceil(new Date(timeMin).getTime() / slotStep) * slotStep;
+    const endMs = new Date(timeMax).getTime();
+    while (cursor + durationMs <= endMs && suggestions.length < maxSuggestions) {
+      const startDate = new Date(cursor);
+      const endDate = new Date(cursor + durationMs);
+      const hour = startDate.getUTCHours();
+      const endHour = endDate.getUTCHours();
+      const sameDay = startDate.getUTCDate() === endDate.getUTCDate();
+      if (hour >= 9 && (endHour < 18 || (endHour === 18 && endDate.getUTCMinutes() === 0)) && sameDay) {
+        suggestions.push({ start: startDate.toISOString(), end: endDate.toISOString() });
+      }
+      cursor += slotStep;
+    }
+    return {
+      timeMin,
+      timeMax,
+      durationMinutes: duration,
+      attendees,
+      suggestions,
+      busy: [],
+      note: 'Demo free/busy search: scans 30-minute steps within 09:00-18:00 UTC (no attendee calendars queried).',
+    };
+  }
+
+  // ---- Drive enhancements ----
+  readDriveFile(input: DriveReadInput): DriveReadResult {
+    const file = this.files.find((f) => f.id === input.fileId);
+    const doc = this.docs.get(input.fileId);
+    if (!file && !doc) throw new Error(`Demo Drive file "${input.fileId}" not found.`);
+    const name = file?.name ?? doc?.title ?? input.fileId;
+    const mimeType = file?.mimeType ?? 'application/vnd.google-apps.document';
+    let text: string | undefined;
+    let note: string | undefined;
+    let exportedMimeType: string | undefined;
+    if (mimeType === 'application/vnd.google-apps.document') {
+      text = doc?.markdown ?? `# ${name}\n\nDemo preview content for ${name}.`;
+      exportedMimeType = 'text/markdown';
+    } else if (mimeType === 'application/vnd.google-apps.spreadsheet') {
+      text = 'Column A,Column B\nDemo row,42';
+      exportedMimeType = 'text/csv';
+    } else if (mimeType === 'application/vnd.google-apps.presentation') {
+      text = `Demo slides text: ${name}`;
+      exportedMimeType = 'text/plain';
+    } else if (mimeType === 'application/pdf') {
+      text = `Demo PDF text for ${name}`;
+      exportedMimeType = 'text/plain';
+      note = 'Demo PDF text extraction placeholder.';
+    } else if (mimeType.startsWith('text/') || mimeType === 'application/json') {
+      text = `# ${name}\n\nDemo text preview for ${name}.`;
+    } else {
+      note = `Binary file (${mimeType}) cannot be rendered as text. Pass --download <path> to save the original.`;
+    }
+    let downloadedTo: string | undefined;
+    if (input.downloadPath) {
+      downloadedTo = path.resolve(input.downloadPath);
+      fs.mkdirSync(path.dirname(downloadedTo), { recursive: true });
+      fs.writeFileSync(downloadedTo, text ?? `demo binary placeholder for ${name}`);
+    }
+    return {
+      fileId: input.fileId,
+      name,
+      mimeType,
+      text,
+      exportedMimeType,
+      downloadedTo,
+      sizeBytes: text ? Buffer.byteLength(text, 'utf8') : file?.sizeBytes,
+      note,
+    };
+  }
+
+  uploadDriveFile(input: DriveUploadInput): DriveUploadResult {
+    if (!input.localPath?.trim()) throw new Error('drive upload requires a local file path.');
+    const localPath = path.resolve(input.localPath);
+    if (!fs.existsSync(localPath) || !fs.statSync(localPath).isFile()) {
+      throw new Error(`Local file not found: ${localPath}`);
+    }
+    const bytes = fs.readFileSync(localPath);
+    const ext = path.extname(localPath).toLowerCase();
+    const mimeMap: Record<string, string> = {
+      '.txt': 'text/plain',
+      '.md': 'text/markdown',
+      '.csv': 'text/csv',
+      '.json': 'application/json',
+      '.pdf': 'application/pdf',
+      '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    };
+    const convertMap: Record<string, string> = {
+      '.txt': 'application/vnd.google-apps.document',
+      '.md': 'application/vnd.google-apps.document',
+      '.docx': 'application/vnd.google-apps.document',
+      '.csv': 'application/vnd.google-apps.spreadsheet',
+      '.xlsx': 'application/vnd.google-apps.spreadsheet',
+      '.pptx': 'application/vnd.google-apps.presentation',
+    };
+    const sourceMimeType = mimeMap[ext] ?? 'application/octet-stream';
+    let targetMime = sourceMimeType;
+    let converted = false;
+    if (input.convert) {
+      if (!convertMap[ext]) throw new Error(`--convert is not supported for "${ext || 'extensionless'}" files.`);
+      targetMime = convertMap[ext];
+      converted = true;
+    }
+    const name = input.name?.trim() || path.basename(localPath);
+    const id = input.dryRun ? `dryrun-file-${Date.now()}` : `demo-file-${this.files.length + 1}`;
+    const webViewLink = `https://drive.google.com/file/d/${id}/view`;
+    if (!input.dryRun) {
+      this.files.unshift({
+        id,
+        name,
+        mimeType: targetMime,
+        sizeBytes: bytes.length,
+        modifiedTime: new Date().toISOString(),
+        parents: input.folderId ? [input.folderId] : undefined,
+        webViewLink,
+      });
+    }
+    return {
+      id,
+      name,
+      mimeType: targetMime,
+      sourceMimeType,
+      sizeBytes: bytes.length,
+      folderId: input.folderId,
+      webViewLink,
+      converted,
+      dryRun: input.dryRun,
+    };
+  }
+
+  mkdirDriveFolder(input: DriveMkdirInput): DriveFile {
+    const name = input.name?.trim();
+    if (!name) throw new Error('drive mkdir requires a folder name.');
+    const folder: DriveFile = {
+      id: input.dryRun ? `dryrun-folder-${Date.now()}` : `demo-folder-${Date.now().toString(36)}`,
+      name,
+      mimeType: 'application/vnd.google-apps.folder',
+      modifiedTime: new Date().toISOString(),
+      parents: input.parentId ? [input.parentId] : undefined,
+    };
+    if (!input.dryRun) this.files.unshift(folder);
+    return folder;
+  }
+
+  moveDriveFile(input: DriveMoveInput): DriveMoveResult {
+    if (!input.fileId?.trim()) throw new Error('drive move requires a fileId.');
+    if (!input.folderId?.trim()) throw new Error('drive move requires a destination folderId.');
+    if (input.dryRun) {
+      return { fileId: input.fileId, toFolderId: input.folderId, status: 'dry_run', dryRun: true };
+    }
+    const file = this.files.find((f) => f.id === input.fileId);
+    if (!file) throw new Error(`Demo Drive file "${input.fileId}" not found.`);
+    const fromFolderIds = file.parents ?? [];
+    file.parents = [input.folderId];
+    return {
+      fileId: file.id,
+      name: file.name,
+      fromFolderIds,
+      toFolderId: input.folderId,
+      mimeType: file.mimeType,
+      webViewLink: file.webViewLink,
+      status: 'moved',
+    };
+  }
+
+  shareDriveFile(input: DriveShareInput): DriveShareResult {
+    const roles = ['reader', 'commenter', 'writer'];
+    if (!roles.includes(input.role)) {
+      throw new Error(`Invalid role "${input.role}". Use reader, commenter, or writer.`);
+    }
+    const emails = Array.from(new Set(input.emails.map((e) => e.trim()).filter(Boolean)));
+    if (emails.length === 0) throw new Error('drive share requires at least one recipient (--with).');
+    return {
+      fileId: input.fileId,
+      role: input.role,
+      permissions: emails.map((email, idx) => ({
+        email,
+        role: input.role,
+        permissionId: input.dryRun ? undefined : `demo-perm-${idx + 1}`,
+        status: input.dryRun ? ('dry_run' as const) : ('shared' as const),
+      })),
+      ...(input.dryRun ? { dryRun: true } : {}),
+    };
+  }
+
+  // ---- Docs enhancements ----
+  appendDoc(input: AppendDocInput): AppendDocResult {
+    if (!input.content) throw new Error('docs append requires non-empty content.');
+    if (input.dryRun) {
+      return { documentId: input.documentId, appendedChars: input.content.length, dryRun: true };
+    }
+    const doc = this.docs.get(input.documentId);
+    if (!doc) throw new Error(`Demo document "${input.documentId}" not found.`);
+    doc.markdown = doc.markdown.trim()
+      ? `${doc.markdown}${input.content.startsWith('\n') ? '' : '\n'}${input.content}`
+      : input.content;
+    doc.wordCount = doc.markdown.trim() ? doc.markdown.trim().split(/\s+/).length : 0;
+    doc.modifiedTime = new Date().toISOString();
+    return {
+      documentId: input.documentId,
+      appendedChars: input.content.length,
+      insertedIndex: doc.markdown.length,
+    };
+  }
+
+  replaceDoc(input: DocReplaceInput): DocReplaceResult {
+    if (!Array.isArray(input.pairs) || input.pairs.length === 0) {
+      throw new Error('docs replace requires a non-empty pairs array: [{"old":"...","new":"..."}].');
+    }
+    for (const [idx, pair] of input.pairs.entries()) {
+      if (typeof pair?.old !== 'string' || pair.old.length === 0) {
+        throw new Error(`Replacement pair #${idx + 1} is missing a non-empty "old" string.`);
+      }
+      if (typeof pair?.new !== 'string') {
+        throw new Error(`Replacement pair #${idx + 1} is missing a string "new" value.`);
+      }
+    }
+    if (input.dryRun) {
+      return {
+        documentId: input.documentId,
+        mode: input.suggest ? 'suggestion' : 'replace',
+        pairs: input.pairs.map((p) => ({ ...p, occurrences: 0 })),
+        totalOccurrences: 0,
+        note: 'Dry run: no changes made.',
+        dryRun: true,
+      };
+    }
+    const doc = this.docs.get(input.documentId);
+    if (!doc) throw new Error(`Demo document "${input.documentId}" not found.`);
+    const counts = input.pairs.map((p) => doc.markdown.split(p.old).length - 1);
+    const unmatched = input.pairs.filter((_, idx) => counts[idx] === 0);
+    if (unmatched.length > 0) {
+      throw new Error(
+        `Exact match not found for ${unmatched.length} of ${input.pairs.length} replacement pair(s): ${unmatched
+          .map((p) => JSON.stringify(p.old))
+          .join(', ')}. No changes were made.`
+      );
+    }
+    const pairs = input.pairs.map((p, idx) => ({ ...p, occurrences: counts[idx] }));
+    const totalOccurrences = counts.reduce((a, b) => a + b, 0);
+    if (input.suggest) {
+      const comments: GoogleDocComment[] = doc.comments ?? [];
+      for (const pair of input.pairs) {
+        comments.push({
+          id: `demo-comment-${comments.length + 1}`,
+          content: `Suggested edit:\n- ${pair.old}\n+ ${pair.new}`,
+          author: 'gpro-hub',
+          createdTime: new Date().toISOString(),
+          resolved: false,
+          quotedText: pair.old,
+        });
+      }
+      doc.comments = comments;
+      return {
+        documentId: input.documentId,
+        mode: 'suggestion',
+        pairs,
+        totalOccurrences,
+        commentsCreated: input.pairs.length,
+        note: 'Google Docs API cannot create native suggestion edits. Suggestion mode leaves document text unchanged and posts anchored comments describing each proposed replacement.',
+      };
+    }
+    for (const pair of input.pairs) {
+      doc.markdown = doc.markdown.split(pair.old).join(pair.new);
+    }
+    doc.wordCount = doc.markdown.trim() ? doc.markdown.trim().split(/\s+/).length : 0;
+    doc.modifiedTime = new Date().toISOString();
+    return {
+      documentId: input.documentId,
+      mode: 'replace',
+      pairs,
+      totalOccurrences,
+    };
+  }
+
+  commentDoc(input: DocCommentInput): DocCommentResult {
+    if (!input.quote?.trim()) throw new Error('docs comment requires --on <exact quote>.');
+    if (!input.body?.trim()) throw new Error('docs comment requires --body <text>.');
+    if (input.dryRun) {
+      return {
+        documentId: input.documentId,
+        quote: input.quote,
+        body: input.body,
+        anchored: false,
+        status: 'dry_run',
+        dryRun: true,
+      };
+    }
+    const doc = this.docs.get(input.documentId);
+    if (!doc) throw new Error(`Demo document "${input.documentId}" not found.`);
+    if (!doc.markdown.includes(input.quote)) {
+      throw new Error(`Exact quote not found in document "${input.documentId}": ${JSON.stringify(input.quote)}`);
+    }
+    const comments = doc.comments ?? [];
+    const id = `demo-comment-${comments.length + 1}`;
+    comments.push({
+      id,
+      content: input.body,
+      author: 'gpro-hub',
+      createdTime: new Date().toISOString(),
+      resolved: false,
+      quotedText: input.quote,
+    });
+    doc.comments = comments;
+    return {
+      documentId: input.documentId,
+      commentId: id,
+      quote: input.quote,
+      body: input.body,
+      anchored: true,
+      status: 'commented',
+    };
+  }
+
+  // ---- Sheets enhancements ----
+  appendSheet(input: SheetAppendInput): SheetWriteResult {
+    if (!input.range?.trim()) throw new Error('sheets append requires --range <A1>.');
+    if (input.values.length === 0) throw new Error('sheets append requires at least one row of values.');
+    const rows = input.values.length;
+    const cols = input.values.reduce((m, r) => Math.max(m, r.length), 0);
+    const cells = input.values.reduce((s, r) => s + r.length, 0);
+    if (!input.dryRun) {
+      const sheet = this.sheets.get(input.spreadsheetId) ?? {
+        title: input.spreadsheetId,
+        sheetTitles: ['Sheet1'],
+        cells: new Map<string, string[][]>(),
+      };
+      const sheetPrefix = input.range.split('!')[0];
+      const entry = Array.from(sheet.cells.entries()).find(([k]) => k.startsWith(`${sheetPrefix}!`));
+      if (entry) {
+        entry[1].push(...input.values.map((r) => [...r]));
+      } else {
+        sheet.cells.set(input.range, input.values.map((r) => [...r]));
+      }
+      this.sheets.set(input.spreadsheetId, sheet);
+    }
+    return {
+      spreadsheetId: input.spreadsheetId,
+      updatedRange: input.range,
+      updatedRows: rows,
+      updatedColumns: cols,
+      updatedCells: cells,
+      dryRun: input.dryRun,
+    };
+  }
+
+  upsertSheet(input: SheetUpsertInput): SheetUpsertResult {
+    if (!input.key?.trim()) throw new Error('sheets upsert requires --key <column>.');
+    if (!input.values || input.values.length === 0) {
+      throw new Error('sheets upsert requires at least one row of values.');
+    }
+    if (input.dryRun) {
+      return {
+        spreadsheetId: input.spreadsheetId,
+        sheetTitle: input.sheet ?? input.range?.split('!')[0] ?? '(first sheet)',
+        key: input.key,
+        keyColumnIndex: -1,
+        updated: 0,
+        inserted: input.values.length,
+        totalRows: input.values.length,
+        note: 'Dry run: row insertion/update counts are estimated; key matching runs on live apply.',
+        dryRun: true,
+      };
+    }
+    const sheet = this.sheets.get(input.spreadsheetId);
+    if (!sheet) throw new Error(`Demo spreadsheet "${input.spreadsheetId}" not found.`);
+    const entry = Array.from(sheet.cells.entries())[0];
+    const rangeKey = entry?.[0] ?? `${input.sheet ?? 'Sheet1'}!A1`;
+    let rows = entry ? entry[1].map((r) => [...r]) : [];
+    const isObjectRow = (row: SheetUpsertRow): row is Record<string, string> => !Array.isArray(row);
+    let header = rows[0];
+    let needsHeaderInsert = false;
+    if (!header || header.every((h) => !h.trim())) {
+      if (!input.values.every(isObjectRow)) {
+        throw new Error(
+          'Target sheet is empty and has no header row; provide rows as JSON objects with column names.'
+        );
+      }
+      const keys: string[] = [];
+      for (const row of input.values) {
+        if (isObjectRow(row)) for (const k of Object.keys(row)) if (!keys.includes(k)) keys.push(k);
+      }
+      header = keys;
+      rows = [header];
+      needsHeaderInsert = true;
+    }
+    const trimmedKey = input.key.trim();
+    let keyColumnIndex = header.findIndex((h) => h.trim() === trimmedKey);
+    if (keyColumnIndex === -1 && /^[A-Za-z]+$/.test(trimmedKey)) {
+      const letters = trimmedKey.toUpperCase();
+      let idx = 0;
+      for (const ch of letters) idx = idx * 26 + (ch.charCodeAt(0) - 64);
+      idx -= 1;
+      if (idx >= 0 && idx < header.length) keyColumnIndex = idx;
+    }
+    if (keyColumnIndex === -1) {
+      throw new Error(
+        `Key column "${input.key}" not found in header row: ${header.map((h) => JSON.stringify(h)).join(', ')}.`
+      );
+    }
+    const normalized = input.values.map((row, idx) => {
+      if (isObjectRow(row)) {
+        const unknown = Object.keys(row).filter((k) => !header!.includes(k));
+        if (unknown.length > 0) throw new Error(`Row #${idx + 1} has unknown column(s): ${unknown.join(', ')}`);
+        const out = header!.map((h) => row[h] ?? '');
+        if (!out[keyColumnIndex].trim()) throw new Error(`Row #${idx + 1} is missing a value for key column "${input.key}".`);
+        return out;
+      }
+      const out = header!.map((_, i) => (row[i] ?? '').toString());
+      if (!out[keyColumnIndex].trim()) throw new Error(`Row #${idx + 1} is missing a value for key column "${input.key}".`);
+      return out;
+    });
+    let updated = 0;
+    let inserted = 0;
+    if (needsHeaderInsert) rows = [header];
+    for (const out of normalized) {
+      const keyVal = out[keyColumnIndex];
+      const foundIdx = rows.slice(1).findIndex((r) => (r[keyColumnIndex] ?? '') === keyVal);
+      if (foundIdx !== -1) {
+        rows[foundIdx + 1] = out;
+        updated++;
+      } else {
+        rows.push(out);
+        inserted++;
+      }
+    }
+    sheet.cells.set(rangeKey, rows);
+    return {
+      spreadsheetId: input.spreadsheetId,
+      sheetTitle: input.sheet ?? rangeKey.split('!')[0],
+      key: input.key,
+      keyColumnIndex,
+      updated,
+      inserted,
+      totalRows: rows.length - 1,
+    };
   }
 
   getFlowStatus(): FlowStatus {

@@ -1,4 +1,4 @@
-import { NeedsReauthError, createHubClient, parseTabularValues, type HubClient } from '@gpro-hub/core';
+import { NeedsReauthError, createHubClient, parseTabularValues, parseUpsertInput, type HubClient } from '@gpro-hub/core';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -112,22 +112,106 @@ export function createMcpServer(hub: HubClient): McpServer {
 
   server.tool(
     'gpro_gmail_read',
-    'Read a Gmail message body by message ID.',
-    { id: z.string().min(1) },
-    async ({ id }) => run(() => hub.getGmailMessage(id))
+    'Read a Gmail message body by message ID. Optionally download an attachment by attachmentId to a local path.',
+    {
+      id: z.string().min(1),
+      downloadAttachmentId: z.string().optional().describe('Attachment ID to download (from gpro_gmail_read attachments list)'),
+      downloadPath: z.string().optional().describe('Local destination path when downloadAttachmentId is provided'),
+    },
+    async ({ id, downloadAttachmentId, downloadPath }) =>
+      run<unknown>(async () => {
+        if (downloadAttachmentId) {
+          if (!downloadPath) throw new Error('downloadPath is required with downloadAttachmentId.');
+          return hub.downloadGmailAttachment({ messageId: id, attachmentId: downloadAttachmentId, outPath: downloadPath });
+        }
+        return hub.getGmailMessage(id);
+      })
   );
 
   server.tool(
     'gpro_gmail_create_draft',
-    'Create a Gmail draft reply (draft-only guardrail — NEVER sends emails).',
+    'Create a Gmail draft, reply, or forward (draft-first — never sends emails). Use replyTo (+ replyAll) or forward with body; otherwise provide to + subject + body.',
     {
-      to: z.string().min(1),
-      subject: z.string().min(1),
+      to: z.string().optional().describe('Recipient email (required unless replyTo; auto-derived for reply)'),
+      subject: z.string().optional().describe('Subject (auto-derived for replyTo/forward)'),
       body: z.string().min(1),
       threadId: z.string().optional(),
+      inReplyTo: z.string().optional(),
+      replyTo: z.string().optional().describe('Message ID to create a reply draft to'),
+      replyAll: z.boolean().optional().describe('With replyTo, include original To/Cc recipients'),
+      forward: z.string().optional().describe('Message ID to forward as a new draft'),
       dryRun: z.boolean().optional(),
     },
     async (input) => run(() => hub.createGmailDraft(input))
+  );
+
+  server.tool(
+    'gpro_gmail_update_draft',
+    'Update/replace an existing Gmail draft by draftId (draft-first — never sends emails; supports dryRun).',
+    {
+      draftId: z.string().min(1),
+      body: z.string().min(1),
+      to: z.string().optional(),
+      subject: z.string().optional(),
+      cc: z.string().optional(),
+      threadId: z.string().optional(),
+      dryRun: z.boolean().optional(),
+    },
+    async (input) => run(() => hub.updateGmailDraft(input))
+  );
+
+  server.tool(
+    'gpro_gmail_trash_draft',
+    'Move a Gmail draft message to Gmail Trash (recoverable; never permanently deletes). Supports dryRun. May need gmail.modify re-auth.',
+    {
+      draftId: z.string().min(1),
+      dryRun: z.boolean().optional(),
+    },
+    async ({ draftId, dryRun }) => run(() => hub.trashGmailDraft(draftId, { dryRun }))
+  );
+
+  server.tool(
+    'gpro_gmail_send',
+    'Send an EXISTING Gmail draft by draftId. MUST ONLY be called when the Owner explicitly instructs you to send this email; default workflow is draft-first. Requires confirmSend: true (otherwise returns an error and never sends); supports dryRun for a preview.',
+    {
+      draftId: z.string().min(1).describe('Existing Gmail draft ID to send'),
+      confirmSend: z.boolean().optional().describe('Must be true; explicit confirmation that the Owner instructed sending this email'),
+      dryRun: z.boolean().optional(),
+    },
+    async (input) => run(() => hub.sendGmailDraft(input))
+  );
+
+  server.tool(
+    'gpro_gmail_archive',
+    'Archive Gmail messages by ID list (remove INBOX label). Supports dryRun. May need gmail.modify re-auth.',
+    {
+      messageIds: z.array(z.string().min(1)).min(1),
+      dryRun: z.boolean().optional(),
+    },
+    async ({ messageIds, dryRun }) => run(() => hub.archiveGmailMessages(messageIds, { dryRun }))
+  );
+
+  server.tool(
+    'gpro_gmail_mark_read',
+    'Mark Gmail messages as read by ID list (remove UNREAD label). Supports dryRun. May need gmail.modify re-auth.',
+    {
+      messageIds: z.array(z.string().min(1)).min(1),
+      dryRun: z.boolean().optional(),
+    },
+    async ({ messageIds, dryRun }) => run(() => hub.markGmailMessagesRead(messageIds, { dryRun }))
+  );
+
+  server.tool(
+    'gpro_gmail_label',
+    'Add and/or remove Gmail labels on messages by ID list. Supports dryRun. May need gmail.modify re-auth.',
+    {
+      messageIds: z.array(z.string().min(1)).min(1),
+      add: z.array(z.string().min(1)).optional().describe('Label IDs to add'),
+      remove: z.array(z.string().min(1)).optional().describe('Label IDs to remove'),
+      dryRun: z.boolean().optional(),
+    },
+    async ({ messageIds, add, remove, dryRun }) =>
+      run(() => hub.labelGmailMessages(messageIds, { add, remove, dryRun }))
   );
 
   server.tool(
@@ -150,10 +234,68 @@ export function createMcpServer(hub: HubClient): McpServer {
       end: z.string().min(1).describe('ISO 8601 end timestamp'),
       description: z.string().optional(),
       location: z.string().optional(),
+      attendees: z.array(z.string()).optional(),
       withMeet: z.boolean().optional().describe('Attach a Google Meet conference link via Calendar conferenceData'),
       dryRun: z.boolean().optional(),
     },
     async (input) => run(() => hub.createCalendarEvent(input))
+  );
+
+  server.tool(
+    'gpro_calendar_get',
+    'Get details of a single Google Calendar event by eventId.',
+    { eventId: z.string().min(1) },
+    async ({ eventId }) => run(() => hub.getCalendarEvent(eventId))
+  );
+
+  server.tool(
+    'gpro_calendar_suggest_time',
+    'Suggest meeting slots using Calendar freeBusy across primary and attendee calendars (simplified: 30-minute steps, 09:00-18:00 UTC, default next 7 days).',
+    {
+      attendees: z.array(z.string().min(1)).min(1).describe('Attendee emails to check freeBusy for'),
+      durationMinutes: z.number().int().min(1).max(1440),
+      timeMin: z.string().optional().describe('ISO 8601 search window start'),
+      timeMax: z.string().optional().describe('ISO 8601 search window end'),
+      maxSuggestions: z.number().int().min(1).max(20).optional(),
+    },
+    async (input) => run(() => hub.suggestCalendarTime(input))
+  );
+
+  server.tool(
+    'gpro_calendar_update',
+    'Update a Google Calendar event (summary/start/end/description/location/attendees). Supports dryRun.',
+    {
+      eventId: z.string().min(1),
+      summary: z.string().optional(),
+      start: z.string().optional().describe('ISO 8601 start timestamp'),
+      end: z.string().optional().describe('ISO 8601 end timestamp'),
+      description: z.string().optional(),
+      location: z.string().optional(),
+      attendees: z.array(z.string()).optional(),
+      dryRun: z.boolean().optional(),
+    },
+    async (input) => run(() => hub.updateCalendarEvent(input))
+  );
+
+  server.tool(
+    'gpro_calendar_delete',
+    'Delete a Google Calendar event by eventId. Supports dryRun.',
+    {
+      eventId: z.string().min(1),
+      dryRun: z.boolean().optional(),
+    },
+    async ({ eventId, dryRun }) => run(() => hub.deleteCalendarEvent(eventId, { dryRun }))
+  );
+
+  server.tool(
+    'gpro_calendar_respond',
+    'Respond to a Google Calendar invitation (accepted | declined | tentative). Supports dryRun.',
+    {
+      eventId: z.string().min(1),
+      response: z.enum(['accepted', 'declined', 'tentative']),
+      dryRun: z.boolean().optional(),
+    },
+    async (input) => run(() => hub.respondCalendarEvent(input))
   );
 
   server.tool(
@@ -188,8 +330,76 @@ export function createMcpServer(hub: HubClient): McpServer {
   );
 
   server.tool(
+    'gpro_drive_list',
+    'List Google Drive files, optionally inside a specific folderId.',
+    {
+      folderId: z.string().optional(),
+      pageSize: z.number().int().min(1).max(100).optional(),
+      mimeType: z.string().optional(),
+    },
+    async (input) => run(() => hub.listDriveFiles(input))
+  );
+
+  server.tool(
+    'gpro_drive_read',
+    'Read a Drive file as text: Google Docs -> Markdown/text, Sheets -> CSV, Slides -> text, PDF -> best-effort text, text files -> text. Optionally save the original to downloadPath.',
+    {
+      fileId: z.string().min(1),
+      downloadPath: z.string().optional().describe('Local path to save the original file (or exported text for Google native files)'),
+    },
+    async (input) => run(() => hub.readDriveFile(input))
+  );
+
+  server.tool(
+    'gpro_drive_upload',
+    'Upload a local file to Google Drive (optional folderId, optional convert to Google Docs/Sheets/Slides by extension). Supports dryRun.',
+    {
+      localPath: z.string().min(1).describe('Local file path to upload'),
+      folderId: z.string().optional(),
+      name: z.string().optional(),
+      convert: z.boolean().optional().describe('Convert by extension (.md/.txt/.docx -> Doc, .csv/.xlsx -> Sheet, .pptx -> Slides)'),
+      dryRun: z.boolean().optional(),
+    },
+    async (input) => run(() => hub.uploadDriveFile(input))
+  );
+
+  server.tool(
+    'gpro_drive_mkdir',
+    'Create a Google Drive folder (optional parentId). Supports dryRun.',
+    {
+      name: z.string().min(1),
+      parentId: z.string().optional(),
+      dryRun: z.boolean().optional(),
+    },
+    async (input) => run(() => hub.mkdirDriveFolder(input))
+  );
+
+  server.tool(
+    'gpro_drive_move',
+    'Move a Google Drive file to another folder. Supports dryRun.',
+    {
+      fileId: z.string().min(1),
+      folderId: z.string().min(1),
+      dryRun: z.boolean().optional(),
+    },
+    async (input) => run(() => hub.moveDriveFile(input))
+  );
+
+  server.tool(
+    'gpro_drive_share',
+    'Share a Google Drive file with user emails as reader, commenter, or writer. Supports dryRun.',
+    {
+      fileId: z.string().min(1),
+      emails: z.array(z.string().min(1)).min(1),
+      role: z.enum(['reader', 'commenter', 'writer']),
+      dryRun: z.boolean().optional(),
+    },
+    async (input) => run(() => hub.shareDriveFile(input))
+  );
+
+  server.tool(
     'gpro_docs_read',
-    'Read a Google Doc as clean Markdown (ideal for Gemini Deep Research exports).',
+    'Read a Google Doc as clean Markdown, including comments and pending suggestions.',
     { documentId: z.string().min(1) },
     async ({ documentId }) => run(() => hub.readDoc(documentId))
   );
@@ -204,6 +414,45 @@ export function createMcpServer(hub: HubClient): McpServer {
       dryRun: z.boolean().optional(),
     },
     async (input) => run(() => hub.createDoc(input))
+  );
+
+  server.tool(
+    'gpro_docs_append',
+    'Append text or Markdown to an existing Google Doc. Supports dryRun.',
+    {
+      documentId: z.string().min(1),
+      content: z.string().min(1).describe('Text/Markdown to append'),
+      dryRun: z.boolean().optional(),
+    },
+    async (input) => run(() => hub.appendDoc(input))
+  );
+
+  server.tool(
+    'gpro_docs_replace',
+    'Exact-text replacement in a Google Doc using old/new pairs (each old must match exactly or the call fails without changes). With suggest: true, does not edit text and instead posts anchored comments describing each suggested replacement (Google Docs API cannot create native suggestions). Supports dryRun.',
+    {
+      documentId: z.string().min(1),
+      pairs: z
+        .array(z.object({ old: z.string().min(1), new: z.string() }))
+        .min(1)
+        .describe('Exact old text and replacement new text pairs'),
+      suggest: z.boolean().optional(),
+      dryRun: z.boolean().optional(),
+    },
+    async (input) => run(() => hub.replaceDoc(input))
+  );
+
+  server.tool(
+    'gpro_docs_comment',
+    'Add a comment anchored to an exact quote in a Google Doc; fails if the quote is not found. Supports dryRun.',
+    {
+      documentId: z.string().min(1),
+      quote: z.string().min(1).describe('Exact text quote to anchor the comment on'),
+      body: z.string().min(1).describe('Comment text'),
+      dryRun: z.boolean().optional(),
+    },
+    async ({ documentId, quote, body, dryRun }) =>
+      run(() => hub.commentDoc({ documentId, quote, body, dryRun }))
   );
 
   server.tool(
@@ -256,6 +505,82 @@ export function createMcpServer(hub: HubClient): McpServer {
       dryRun: z.boolean().optional(),
     },
     async (input) => run(() => hub.createSpreadsheet(input))
+  );
+
+  server.tool(
+    'gpro_sheets_append',
+    'Append rows to a Google Sheets range (2D JSON array or CSV text). Supports dryRun.',
+    {
+      spreadsheetId: z.string().min(1),
+      range: z.string().min(1).describe('A1 notation range, e.g. Sheet1!A1:C1'),
+      values: z
+        .union([
+          z.array(z.array(z.union([z.string(), z.number(), z.boolean(), z.null()]))),
+          z.string().min(1),
+        ])
+        .describe('2D array of rows or CSV text'),
+      valueInputOption: z.enum(['RAW', 'USER_ENTERED']).optional(),
+      dryRun: z.boolean().optional(),
+    },
+    async (input) =>
+      run(() => {
+        const rows =
+          typeof input.values === 'string'
+            ? parseTabularValues(input.values)
+            : input.values.map((r) => r.map((c) => (c === null ? '' : String(c))));
+        return hub.appendSheet({
+          spreadsheetId: input.spreadsheetId,
+          range: input.range,
+          values: rows,
+          valueInputOption: input.valueInputOption,
+          dryRun: input.dryRun,
+        });
+      })
+  );
+
+  server.tool(
+    'gpro_sheets_upsert',
+    'Upsert rows in a Google Sheet by key column: updates matching existing rows or appends new ones. Rows may be JSON objects keyed by header names, 2D arrays aligned to sheet columns, or CSV. Supports dryRun.',
+    {
+      spreadsheetId: z.string().min(1),
+      key: z.string().min(1).describe('Key column header name or column letter'),
+      values: z
+        .union([
+          z.array(z.array(z.union([z.string(), z.number(), z.boolean(), z.null()]))),
+          z.array(z.record(z.union([z.string(), z.number(), z.boolean(), z.null()]))),
+          z.string().min(1),
+        ])
+        .describe('JSON array of objects, 2D rows, or CSV'),
+      sheet: z.string().optional(),
+      range: z.string().optional(),
+      valueInputOption: z.enum(['RAW', 'USER_ENTERED']).optional(),
+      dryRun: z.boolean().optional(),
+    },
+    async (input) =>
+      run(() => {
+        let rows;
+        if (typeof input.values === 'string') {
+          rows = parseUpsertInput(input.values);
+        } else {
+          rows = input.values.map((row) => {
+            if (Array.isArray(row)) {
+              return row.map((c) => (c === null ? '' : String(c)));
+            }
+            const out: Record<string, string> = {};
+            for (const [k, v] of Object.entries(row)) out[k] = v === null ? '' : String(v);
+            return out;
+          });
+        }
+        return hub.upsertSheet({
+          spreadsheetId: input.spreadsheetId,
+          key: input.key,
+          values: rows,
+          sheet: input.sheet,
+          range: input.range,
+          valueInputOption: input.valueInputOption,
+          dryRun: input.dryRun,
+        });
+      })
   );
 
   server.tool(

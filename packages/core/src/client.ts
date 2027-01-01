@@ -40,6 +40,8 @@ import type {
   AntigravityRemoteRunResult,
   AntigravityRemoteStatus,
   AntigravityUsage,
+  AppendDocInput,
+  AppendDocResult,
   CalendarEvent,
   ContactSummary,
   CreateCalendarEventInput,
@@ -52,16 +54,35 @@ import type {
   CreateSpreadsheetResult,
   CreateTaskInput,
   DeepResearchIngestResult,
+  DeleteCalendarEventResult,
+  DocCommentInput,
+  DocCommentResult,
+  DocReplaceInput,
+  DocReplaceResult,
   DriveFile,
+  DriveMkdirInput,
+  DriveMoveInput,
+  DriveMoveResult,
   DriveQuota,
+  DriveReadInput,
+  DriveReadResult,
+  DriveShareInput,
+  DriveShareResult,
+  DriveUploadInput,
+  DriveUploadResult,
   EnsureFoldersResult,
   FlowDailyBridgeResult,
   FlowPromptPack,
   FlowStatus,
+  GmailDownloadAttachmentResult,
   GmailDraftInput,
   GmailDraftResult,
   GmailMessageDetail,
   GmailMessageSummary,
+  GmailModifyResult,
+  GmailSendResult,
+  GmailTrashDraftResult,
+  GmailUpdateDraftInput,
   GoogleDocContent,
   HubMode,
   HubModeOption,
@@ -71,13 +92,20 @@ import type {
   NotebookSource,
   PresentationContent,
   ProRadarReport,
+  RespondCalendarEventInput,
   ScopePreset,
   SetupStatus,
+  SheetAppendInput,
+  SheetUpsertInput,
+  SheetUpsertResult,
   SheetValuesResult,
   SheetWriteInput,
   SheetWriteResult,
+  SuggestCalendarTimeInput,
+  SuggestCalendarTimeResult,
   TaskItem,
   TaskList,
+  UpdateCalendarEventInput,
   UpcomingBirthday,
 } from './types.js';
 import { getProxyStatus, initProxySupport } from './net/proxy.js';
@@ -332,7 +360,7 @@ export class HubClient {
     return runAgyRemoteAgent({ ...input, usage });
   }
 
-  // ---- Gmail (Draft-Only Rail) ----
+  // ---- Gmail (Draft-First + Explicit Confirmed Send) ----
   async searchGmail(options: { query?: string; maxResults?: number } = {}): Promise<GmailMessageSummary[]> {
     if (this.getMode() === 'demo') {
       return this.demoStore.searchGmail(options.query, options.maxResults);
@@ -354,6 +382,82 @@ export class HubClient {
     return gmailSvc.createDraft(this.vaultDir, input);
   }
 
+  async updateGmailDraft(input: GmailUpdateDraftInput): Promise<GmailDraftResult> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.updateGmailDraft(input);
+    }
+    return gmailSvc.updateDraft(this.vaultDir, input);
+  }
+
+  async trashGmailDraft(draftId: string, options: { dryRun?: boolean } = {}): Promise<GmailTrashDraftResult> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.trashGmailDraft(draftId, options.dryRun);
+    }
+    return gmailSvc.trashDraft(this.vaultDir, draftId, options);
+  }
+
+  async sendGmailDraft(input: {
+    draftId: string;
+    confirmSend?: boolean;
+    dryRun?: boolean;
+  }): Promise<GmailSendResult> {
+    if (input.confirmSend !== true) {
+      throw new Error(
+        'Refusing to send email: explicit confirmation is required (CLI: --confirm-send, MCP: confirmSend: true). Default workflow is draft-first; only send when the Owner explicitly instructs you to send this existing draft.'
+      );
+    }
+    if (this.getMode() === 'demo') {
+      return this.demoStore.sendGmailDraft(input);
+    }
+    return gmailSvc.sendDraft(this.vaultDir, input);
+  }
+
+  async archiveGmailMessages(
+    messageIds: string[],
+    options: { dryRun?: boolean } = {}
+  ): Promise<GmailModifyResult> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.modifyGmailMessages(messageIds, { mode: 'archive', dryRun: options.dryRun });
+    }
+    return gmailSvc.archiveMessages(this.vaultDir, messageIds, options);
+  }
+
+  async markGmailMessagesRead(
+    messageIds: string[],
+    options: { dryRun?: boolean } = {}
+  ): Promise<GmailModifyResult> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.modifyGmailMessages(messageIds, { mode: 'mark_read', dryRun: options.dryRun });
+    }
+    return gmailSvc.markMessagesRead(this.vaultDir, messageIds, options);
+  }
+
+  async labelGmailMessages(
+    messageIds: string[],
+    options: { add?: string[]; remove?: string[]; dryRun?: boolean } = {}
+  ): Promise<GmailModifyResult> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.modifyGmailMessages(messageIds, {
+        mode: 'label',
+        add: options.add,
+        remove: options.remove,
+        dryRun: options.dryRun,
+      });
+    }
+    return gmailSvc.labelMessages(this.vaultDir, messageIds, options);
+  }
+
+  async downloadGmailAttachment(options: {
+    messageId: string;
+    attachmentId: string;
+    outPath: string;
+  }): Promise<GmailDownloadAttachmentResult> {
+    if (this.getMode() === 'demo') {
+      throw new Error('Demo messages do not contain real attachments to download.');
+    }
+    return gmailSvc.downloadAttachment(this.vaultDir, options);
+  }
+
   // ---- Calendar & Meet ----
   async listCalendarEvents(options: { timeMin?: string; timeMax?: string; maxResults?: number } = {}): Promise<CalendarEvent[]> {
     if (this.getMode() === 'demo') {
@@ -362,11 +466,49 @@ export class HubClient {
     return calendarSvc.listEvents(this.vaultDir, options);
   }
 
+  async getCalendarEvent(eventId: string): Promise<CalendarEvent> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.getCalendarEvent(eventId);
+    }
+    return calendarSvc.getEvent(this.vaultDir, eventId);
+  }
+
   async createCalendarEvent(input: CreateCalendarEventInput): Promise<CalendarEvent> {
     if (this.getMode() === 'demo') {
       return this.demoStore.createCalendarEvent(input);
     }
     return calendarSvc.createEvent(this.vaultDir, input);
+  }
+
+  async updateCalendarEvent(input: UpdateCalendarEventInput): Promise<CalendarEvent> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.updateCalendarEvent(input);
+    }
+    return calendarSvc.updateEvent(this.vaultDir, input);
+  }
+
+  async deleteCalendarEvent(
+    eventId: string,
+    options: { dryRun?: boolean } = {}
+  ): Promise<DeleteCalendarEventResult> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.deleteCalendarEvent(eventId, options.dryRun);
+    }
+    return calendarSvc.deleteEvent(this.vaultDir, eventId, options);
+  }
+
+  async respondCalendarEvent(input: RespondCalendarEventInput): Promise<CalendarEvent> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.respondCalendarEvent(input);
+    }
+    return calendarSvc.respondToEvent(this.vaultDir, input);
+  }
+
+  async suggestCalendarTime(input: SuggestCalendarTimeInput): Promise<SuggestCalendarTimeResult> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.suggestCalendarTime(input);
+    }
+    return calendarSvc.suggestTime(this.vaultDir, input);
   }
 
   async createMeetSpace(input: CreateMeetSpaceInput = {}): Promise<MeetSpaceResult> {
@@ -405,6 +547,41 @@ export class HubClient {
     return driveSvc.ensureStandardFolders(this.vaultDir, options);
   }
 
+  async readDriveFile(input: DriveReadInput): Promise<DriveReadResult> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.readDriveFile(input);
+    }
+    return driveSvc.readDriveFile(this.vaultDir, input);
+  }
+
+  async uploadDriveFile(input: DriveUploadInput): Promise<DriveUploadResult> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.uploadDriveFile(input);
+    }
+    return driveSvc.uploadDriveFile(this.vaultDir, input);
+  }
+
+  async mkdirDriveFolder(input: DriveMkdirInput): Promise<DriveFile> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.mkdirDriveFolder(input);
+    }
+    return driveSvc.mkdirDriveFolder(this.vaultDir, input);
+  }
+
+  async moveDriveFile(input: DriveMoveInput): Promise<DriveMoveResult> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.moveDriveFile(input);
+    }
+    return driveSvc.moveDriveFile(this.vaultDir, input);
+  }
+
+  async shareDriveFile(input: DriveShareInput): Promise<DriveShareResult> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.shareDriveFile(input);
+    }
+    return driveSvc.shareDriveFile(this.vaultDir, input);
+  }
+
   getDriveStandardFolders() {
     if (this.getMode() === 'demo') {
       return this.demoStore.getStandardFolders();
@@ -427,6 +604,27 @@ export class HubClient {
     return docsSvc.createDocument(this.vaultDir, input);
   }
 
+  async appendDoc(input: AppendDocInput): Promise<AppendDocResult> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.appendDoc(input);
+    }
+    return docsSvc.appendToDocument(this.vaultDir, input);
+  }
+
+  async replaceDoc(input: DocReplaceInput): Promise<DocReplaceResult> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.replaceDoc(input);
+    }
+    return docsSvc.replaceInDocument(this.vaultDir, input);
+  }
+
+  async commentDoc(input: DocCommentInput): Promise<DocCommentResult> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.commentDoc(input);
+    }
+    return docsSvc.commentOnDocument(this.vaultDir, input);
+  }
+
   // ---- Sheets ----
   async readSheet(options: { spreadsheetId: string; range: string }): Promise<SheetValuesResult> {
     if (this.getMode() === 'demo') {
@@ -447,6 +645,20 @@ export class HubClient {
       return this.demoStore.createSpreadsheet(input);
     }
     return sheetsSvc.createSpreadsheet(this.vaultDir, input);
+  }
+
+  async appendSheet(input: SheetAppendInput): Promise<SheetWriteResult> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.appendSheet(input);
+    }
+    return sheetsSvc.appendSheet(this.vaultDir, input);
+  }
+
+  async upsertSheet(input: SheetUpsertInput): Promise<SheetUpsertResult> {
+    if (this.getMode() === 'demo') {
+      return this.demoStore.upsertSheet(input);
+    }
+    return sheetsSvc.upsertSheet(this.vaultDir, input);
   }
 
   // ---- Slides ----

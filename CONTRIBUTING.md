@@ -42,7 +42,7 @@ Running `pnpm gen:readme` twice must produce no diff.
 
 - **Single capability registry**: Every agent-usable capability belongs in `packages/core/src/surfaceRegistry.ts`, backed by CLI, MCP, and `SKILL.md`.
 - **Observe-first UI**: Only expose interactive controls in the web UI for steps that genuinely require a human (OAuth consent/re-auth, policy checkboxes, Chrome handoffs, API key creation).
-- **Gmail stays draft-only**: Do not add send-email endpoints or methods.
+- **Gmail stays draft-first**: Drafts, replies, forwards, updates, and archive/label changes never send. The only send path is `gmail send <draftId> --confirm-send` / `gpro_gmail_send` with `confirmSend: true` for an existing draft; it must reject unconfirmed calls, support `--dry-run`, and only run on explicit Owner instruction.
 - **Previewable writes**: CLI and MCP mutating commands should support `--dry-run` / `dryRun: true`.
 - **No scraping, no telemetry, loopback only**: Use official APIs, local hotfolders, and browser deep links; bind local HTTP listeners strictly to `127.0.0.1`.
 - **No secrets or personal data**: Never commit OAuth credentials, tokens, real emails, Google Cloud project IDs, or absolute home paths (such as your local user directory).
