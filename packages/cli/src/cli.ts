@@ -8,6 +8,7 @@ import {
   createHubClient,
   initProxySupport,
   parseTabularValues,
+  parseUpsertInput,
   type HubClient,
 } from '@gpro-hub/core';
 import { startHttpServer } from '@gpro-hub/server';
@@ -56,6 +57,24 @@ function printOutput(cmd: Command, data: unknown, human?: string): void {
   } else {
     process.stdout.write(human + '\n');
   }
+}
+
+function readCliFileOrStdin(filePath: string): string {
+  if (filePath === '-') return fs.readFileSync(0, 'utf8');
+  if (!fs.existsSync(filePath)) throw new Error(`File not found: ${filePath}`);
+  return fs.readFileSync(filePath, 'utf8');
+}
+
+function splitCsvList(value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  const items = Array.isArray(value) ? value.flatMap((v) => String(v).split(',')) : String(value).split(',');
+  return items.map((s) => s.trim()).filter(Boolean);
+}
+
+function resolveValuesInput(values?: string, valuesFile?: string): string {
+  if (valuesFile !== undefined) return readCliFileOrStdin(String(valuesFile));
+  if (values !== undefined) return String(values);
+  throw new Error('Provide --values <json|csv> or --values-file <path|->.');
 }
 
 function formatBytes(bytes: number): string {
@@ -203,7 +222,7 @@ setupCmd
   });
 
 // ---- Gmail ----
-const gmailCmd = program.command('gmail').description('Gmail read & draft-only commands');
+const gmailCmd = program.command('gmail').description('Gmail read, draft-first compose & explicit confirmed send');
 gmailCmd
   .command('search [query]')
   .description('Search messages in Gmail')
@@ -220,31 +239,135 @@ gmailCmd
 
 gmailCmd
   .command('read <id>')
-  .description('Read a Gmail message')
-  .action(async (id, _opts, cmd) => {
+  .description('Read a Gmail message (optionally download an attachment)')
+  .option('--download <attachmentId>', 'Download an attachment by attachment ID')
+  .option('--out <path>', 'Destination file path for --download')
+  .action(async (id, opts, cmd) => {
     const hub = makeHub(cmd);
+    if (opts.download) {
+      if (!opts.out) throw new Error('gmail read --download requires --out <path>.');
+      const res = await hub.downloadGmailAttachment({
+        messageId: id,
+        attachmentId: String(opts.download),
+        outPath: String(opts.out),
+      });
+      printOutput(cmd, res, `Downloaded attachment${res.attachmentId} (${res.sizeBytes} bytes) -> ${res.path}`);
+      return;
+    }
     const msg = await hub.getGmailMessage(id);
     printOutput(cmd, msg, `From: ${msg.from}\nSubject: ${msg.subject}\n\n${msg.bodyText}`);
   });
 
 gmailCmd
   .command('draft')
-  .description('Create a draft in Gmail (draft-only guardrail, never sends)')
-  .requiredOption('--to <email>', 'Recipient email')
-  .requiredOption('--subject <subject>', 'Email subject')
+  .description('Create a Gmail draft, reply, or forward (draft-first, never sends)')
+  .option('--to <email>', 'Recipient email (required unless replying)')
+  .option('--subject <subject>', 'Email subject (auto-derived for reply/forward)')
   .requiredOption('--body <body>', 'Plain text body')
   .option('--thread-id <id>', 'Optional reply thread ID')
+  .option('--reply-to <messageId>', 'Create a reply draft to an existing message')
+  .option('--reply-all', 'With --reply-to, include original To/Cc recipients')
+  .option('--forward <messageId>', 'Create a forward draft of an existing message')
   .option('--dry-run', 'Preview without creating draft')
   .action(async (opts, cmd) => {
     const hub = makeHub(cmd);
+    if (opts.replyAll && !opts.replyTo) throw new Error('--reply-all requires --reply-to <messageId>.');
+    if (opts.replyTo && opts.forward) throw new Error('Specify either --reply-to or --forward, not both.');
     const res = await hub.createGmailDraft({
       to: opts.to,
       subject: opts.subject,
       body: opts.body,
       threadId: opts.threadId,
+      replyTo: opts.replyTo,
+      replyAll: Boolean(opts.replyAll),
+      forward: opts.forward,
       dryRun: Boolean(opts.dryRun),
     });
     printOutput(cmd, res, `${res.status}: ${res.id} -> ${res.to} (${res.safetyNote})`);
+  });
+
+gmailCmd
+  .command('update-draft <draftId>')
+  .description('Update/replace an existing Gmail draft (never sends)')
+  .requiredOption('--body <body>', 'Replacement plain text body')
+  .option('--to <email>', 'Recipient email (keeps existing when omitted)')
+  .option('--subject <subject>', 'Email subject (keeps existing when omitted)')
+  .option('--cc <emails>', 'Comma-separated Cc recipients')
+  .option('--thread-id <id>', 'Optional thread ID')
+  .option('--dry-run', 'Preview without updating draft')
+  .action(async (draftId, opts, cmd) => {
+    const hub = makeHub(cmd);
+    const res = await hub.updateGmailDraft({
+      draftId,
+      to: opts.to,
+      subject: opts.subject,
+      body: opts.body,
+      cc: opts.cc,
+      threadId: opts.threadId,
+      dryRun: Boolean(opts.dryRun),
+    });
+    printOutput(cmd, res, `${res.status}: ${res.id} -> ${res.to} (${res.safetyNote})`);
+  });
+
+gmailCmd
+  .command('trash-draft <draftId>')
+  .description('Move a draft message to Gmail Trash (recoverable; never permanent delete)')
+  .option('--dry-run', 'Preview without moving to Trash')
+  .action(async (draftId, opts, cmd) => {
+    const hub = makeHub(cmd);
+    const res = await hub.trashGmailDraft(draftId, { dryRun: Boolean(opts.dryRun) });
+    printOutput(cmd, res, `${res.status}: ${res.draftId} (${res.safetyNote})`);
+  });
+
+gmailCmd
+  .command('send <draftId>')
+  .description('Send an EXISTING draft (requires --confirm-send; only on explicit Owner instruction)')
+  .option('--confirm-send', 'Explicit confirmation required to send')
+  .option('--dry-run', 'Preview without sending')
+  .action(async (draftId, opts, cmd) => {
+    const hub = makeHub(cmd);
+    const res = await hub.sendGmailDraft({
+      draftId,
+      confirmSend: Boolean(opts.confirmSend),
+      dryRun: Boolean(opts.dryRun),
+    });
+    printOutput(cmd, res, `${res.status}: ${res.draftId} (${res.safetyNote})`);
+  });
+
+gmailCmd
+  .command('archive <ids...>')
+  .description('Archive Gmail messages (remove INBOX label)')
+  .option('--dry-run', 'Preview without modifying labels')
+  .action(async (ids, opts, cmd) => {
+    const hub = makeHub(cmd);
+    const res = await hub.archiveGmailMessages(ids, { dryRun: Boolean(opts.dryRun) });
+    printOutput(cmd, res, `${res.status}: archived ${res.messageIds.length} message(s)`);
+  });
+
+gmailCmd
+  .command('mark-read <ids...>')
+  .description('Mark Gmail messages as read')
+  .option('--dry-run', 'Preview without modifying labels')
+  .action(async (ids, opts, cmd) => {
+    const hub = makeHub(cmd);
+    const res = await hub.markGmailMessagesRead(ids, { dryRun: Boolean(opts.dryRun) });
+    printOutput(cmd, res, `${res.status}: marked ${res.messageIds.length} message(s) read`);
+  });
+
+gmailCmd
+  .command('label <ids...>')
+  .description('Add/remove labels on Gmail messages')
+  .option('--add <labels>', 'Comma-separated label IDs to add')
+  .option('--remove <labels>', 'Comma-separated label IDs to remove')
+  .option('--dry-run', 'Preview without modifying labels')
+  .action(async (ids, opts, cmd) => {
+    const hub = makeHub(cmd);
+    const res = await hub.labelGmailMessages(ids, {
+      add: splitCsvList(opts.add),
+      remove: splitCsvList(opts.remove),
+      dryRun: Boolean(opts.dryRun),
+    });
+    printOutput(cmd, res, `${res.status}: updated labels on ${res.messageIds.length} message(s)`);
   });
 
 // ---- Calendar ----
@@ -265,6 +388,15 @@ calCmd
   });
 
 calCmd
+  .command('get <eventId>')
+  .description('Get calendar event details')
+  .action(async (eventId, _opts, cmd) => {
+    const hub = makeHub(cmd);
+    const evt = await hub.getCalendarEvent(eventId);
+    printOutput(cmd, evt, `${evt.summary} (${evt.start} -> ${evt.end})${evt.meetLink ? ` | Meet: ${evt.meetLink}` : ''}`);
+  });
+
+calCmd
   .command('create')
   .description('Create a calendar event')
   .requiredOption('--summary <title>', 'Event title')
@@ -272,6 +404,7 @@ calCmd
   .requiredOption('--end <iso>', 'End ISO timestamp')
   .option('--description <text>', 'Event description')
   .option('--location <text>', 'Event location')
+  .option('--attendees <emails>', 'Comma-separated attendee emails')
   .option('--meet', 'Attach a Google Meet video conference link')
   .option('--dry-run', 'Preview without creating event')
   .action(async (opts, cmd) => {
@@ -282,6 +415,7 @@ calCmd
       end: opts.end,
       description: opts.description,
       location: opts.location,
+      attendees: opts.attendees ? splitCsvList(opts.attendees) : undefined,
       withMeet: Boolean(opts.meet),
       dryRun: Boolean(opts.dryRun),
     });
@@ -290,6 +424,83 @@ calCmd
       evt,
       `${evt.status ?? 'created'}: ${evt.summary} (${evt.start})${evt.meetLink ? ` | Meet: ${evt.meetLink}` : ''}`
     );
+  });
+
+calCmd
+  .command('suggest-time')
+  .description('Suggest available meeting slots using Calendar freeBusy (09:00-18:00 UTC, 30-min steps)')
+  .requiredOption('--with <emails...>', 'Attendee emails (space- or comma-separated)')
+  .requiredOption('--duration <minutes>', 'Meeting length in minutes')
+  .option('--time-min <iso>', 'Search window start (default: next hour, rounded up 30m)')
+  .option('--time-max <iso>', 'Search window end (default: timeMin + 7 days)')
+  .option('--max <number>', 'Max suggestions', '5')
+  .action(async (opts, cmd) => {
+    const hub = makeHub(cmd);
+    const res = await hub.suggestCalendarTime({
+      attendees: splitCsvList(opts.with),
+      durationMinutes: Number(opts.duration),
+      timeMin: opts.timeMin,
+      timeMax: opts.timeMax,
+      maxSuggestions: Number(opts.max) || 5,
+    });
+    const human = res.suggestions.length
+      ? res.suggestions.map((s) => `${s.start} -> ${s.end}`).join('\n') + `\n(${res.note})`
+      : `No open slots found. (${res.note})`;
+    printOutput(cmd, res, human);
+  });
+
+calCmd
+  .command('update <eventId>')
+  .description('Update a calendar event')
+  .option('--summary <title>', 'New event title')
+  .option('--start <iso>', 'New start ISO timestamp')
+  .option('--end <iso>', 'New end ISO timestamp')
+  .option('--description <text>', 'New description')
+  .option('--location <text>', 'New location')
+  .option('--attendees <emails>', 'Replacement comma-separated attendee emails')
+  .option('--dry-run', 'Preview without updating event')
+  .action(async (eventId, opts, cmd) => {
+    const hub = makeHub(cmd);
+    const evt = await hub.updateCalendarEvent({
+      eventId,
+      summary: opts.summary,
+      start: opts.start,
+      end: opts.end,
+      description: opts.description,
+      location: opts.location,
+      attendees: opts.attendees !== undefined ? splitCsvList(opts.attendees) : undefined,
+      dryRun: Boolean(opts.dryRun),
+    });
+    printOutput(cmd, evt, `${evt.status ?? 'updated'}: ${evt.summary} (${evt.start})`);
+  });
+
+calCmd
+  .command('delete <eventId>')
+  .description('Delete a calendar event')
+  .option('--dry-run', 'Preview without deleting event')
+  .action(async (eventId, opts, cmd) => {
+    const hub = makeHub(cmd);
+    const res = await hub.deleteCalendarEvent(eventId, { dryRun: Boolean(opts.dryRun) });
+    printOutput(cmd, res, `${res.status}: ${res.eventId}`);
+  });
+
+calCmd
+  .command('respond <eventId>')
+  .description('Respond to a calendar invitation')
+  .requiredOption('--response <status>', 'accepted | declined | tentative')
+  .option('--dry-run', 'Preview without responding')
+  .action(async (eventId, opts, cmd) => {
+    const hub = makeHub(cmd);
+    const response = String(opts.response);
+    if (!['accepted', 'declined', 'tentative'].includes(response)) {
+      throw new Error(`Invalid --response "${response}". Use accepted, declined, or tentative.`);
+    }
+    const evt = await hub.respondCalendarEvent({
+      eventId,
+      response: response as 'accepted' | 'declined' | 'tentative',
+      dryRun: Boolean(opts.dryRun),
+    });
+    printOutput(cmd, evt, `${evt.status ?? 'responded'}: ${evt.summary} -> ${evt.myResponseStatus ?? response}`);
   });
 
 // ---- Meet ----
@@ -309,7 +520,7 @@ meetCmd
   });
 
 // ---- Drive ----
-const driveCmd = program.command('drive').description('Google Drive 5TB storage & folder commands');
+const driveCmd = program.command('drive').description('Google Drive storage, files, folders & sharing commands');
 driveCmd
   .command('quota')
   .description('Show storage quota breakdown')
@@ -324,12 +535,16 @@ driveCmd
   });
 
 driveCmd
-  .command('list')
-  .description('List files in Drive')
-  .option('--folder <id>', 'Folder ID filter')
-  .action(async (opts, cmd) => {
+  .command('list [folderId]')
+  .description('List files in Drive (optionally inside a folder)')
+  .option('--folder <id>', 'Folder ID filter (alias for positional folderId)')
+  .option('--page-size <number>', 'Max files', '25')
+  .action(async (folderId, opts, cmd) => {
     const hub = makeHub(cmd);
-    const files = await hub.listDriveFiles({ folderId: opts.folder });
+    const files = await hub.listDriveFiles({
+      folderId: folderId ?? opts.folder,
+      pageSize: Number(opts.pageSize) || 25,
+    });
     printOutput(cmd, files, files.map((f) => `${f.id} | ${f.name}`).join('\n') || 'No files.');
   });
 
@@ -343,6 +558,90 @@ driveCmd
   });
 
 driveCmd
+  .command('read <fileId>')
+  .description('Read/export a Drive file as text (Docs/Sheets/Slides/PDF/text) or save the original')
+  .option('--download <outPath>', 'Save the original (or exported text for native Google files) to a local path')
+  .action(async (fileId, opts, cmd) => {
+    const hub = makeHub(cmd);
+    const res = await hub.readDriveFile({ fileId, downloadPath: opts.download });
+    const human = res.text ?? res.note ?? `Downloaded to ${res.downloadedTo ?? '(none)'}`;
+    printOutput(cmd, res, human);
+  });
+
+driveCmd
+  .command('upload <localPath>')
+  .description('Upload a local file to Drive (optional --convert to Google native format)')
+  .option('--folder <folderId>', 'Target Drive folder ID')
+  .option('--name <name>', 'Override uploaded file name')
+  .option('--convert', 'Convert by extension to Google Docs/Sheets/Slides')
+  .option('--dry-run', 'Preview without uploading')
+  .action(async (localPath, opts, cmd) => {
+    const hub = makeHub(cmd);
+    const res = await hub.uploadDriveFile({
+      localPath,
+      folderId: opts.folder,
+      name: opts.name,
+      convert: Boolean(opts.convert),
+      dryRun: Boolean(opts.dryRun),
+    });
+    printOutput(
+      cmd,
+      res,
+      `${res.dryRun ? 'dry_run' : 'uploaded'}: ${res.id} — ${res.name} (${res.mimeType}${res.converted ? ', converted' : ''})`
+    );
+  });
+
+driveCmd
+  .command('mkdir <name>')
+  .description('Create a Drive folder')
+  .option('--parent <folderId>', 'Parent folder ID')
+  .option('--dry-run', 'Preview without creating folder')
+  .action(async (name, opts, cmd) => {
+    const hub = makeHub(cmd);
+    const folder = await hub.mkdirDriveFolder({
+      name,
+      parentId: opts.parent,
+      dryRun: Boolean(opts.dryRun),
+    });
+    printOutput(cmd, folder, `Folder: ${folder.id} — ${folder.name}`);
+  });
+
+driveCmd
+  .command('move <fileId> <folderId>')
+  .description('Move a Drive file to another folder')
+  .option('--dry-run', 'Preview without moving file')
+  .action(async (fileId, folderId, opts, cmd) => {
+    const hub = makeHub(cmd);
+    const res = await hub.moveDriveFile({ fileId, folderId, dryRun: Boolean(opts.dryRun) });
+    printOutput(cmd, res, `${res.status}: ${res.fileId} -> ${res.toFolderId}`);
+  });
+
+driveCmd
+  .command('share <fileId>')
+  .description('Share a Drive file with users')
+  .requiredOption('--with <emails...>', 'Recipient emails (space- or comma-separated)')
+  .requiredOption('--role <role>', 'reader | commenter | writer')
+  .option('--dry-run', 'Preview without sharing')
+  .action(async (fileId, opts, cmd) => {
+    const hub = makeHub(cmd);
+    const role = String(opts.role);
+    if (!['reader', 'commenter', 'writer'].includes(role)) {
+      throw new Error(`Invalid --role "${role}". Use reader, commenter, or writer.`);
+    }
+    const res = await hub.shareDriveFile({
+      fileId,
+      emails: splitCsvList(opts.with),
+      role: role as 'reader' | 'commenter' | 'writer',
+      dryRun: Boolean(opts.dryRun),
+    });
+    printOutput(
+      cmd,
+      res,
+      `${res.dryRun ? 'dry_run' : 'shared'} (${res.role}): ${res.permissions.map((p) => p.email).join(', ')}`
+    );
+  });
+
+driveCmd
   .command('init-folders')
   .description('Ensure gpro-hub standard folders exist in Drive')
   .option('--dry-run', 'Preview folders to create')
@@ -353,10 +652,10 @@ driveCmd
   });
 
 // ---- Docs ----
-const docsCmd = program.command('docs').description('Google Docs bridge commands');
+const docsCmd = program.command('docs').description('Google Docs commands');
 docsCmd
   .command('read <id>')
-  .description('Read a Google Doc as Markdown')
+  .description('Read a Google Doc as Markdown with comments and pending suggestions')
   .action(async (id, _opts, cmd) => {
     const hub = makeHub(cmd);
     const doc = await hub.readDoc(id);
@@ -379,6 +678,73 @@ docsCmd
       dryRun: Boolean(opts.dryRun),
     });
     printOutput(cmd, doc, `${doc.dryRun ? 'dry_run' : 'created'}: ${doc.documentId} — ${doc.title}`);
+  });
+
+docsCmd
+  .command('append <documentId>')
+  .description('Append text or Markdown to a Google Doc')
+  .option('--content <text>', 'Inline text/Markdown to append')
+  .option('--content-file <path>', 'Read text/Markdown from file (use - for stdin)')
+  .option('--body-file <path>', 'Alias for --content-file')
+  .option('--dry-run', 'Preview without appending')
+  .action(async (documentId, opts, cmd) => {
+    const hub = makeHub(cmd);
+    let content: string;
+    if (opts.content !== undefined) {
+      content = String(opts.content);
+    } else {
+      const file = opts.contentFile ?? opts.bodyFile;
+      if (!file) throw new Error('docs append requires --content <text> or --content-file/--body-file <path|->.');
+      content = readCliFileOrStdin(String(file));
+    }
+    const res = await hub.appendDoc({ documentId, content, dryRun: Boolean(opts.dryRun) });
+    printOutput(cmd, res, `${res.dryRun ? 'dry_run' : 'appended'}: ${res.appendedChars} chars -> ${res.documentId}`);
+  });
+
+docsCmd
+  .command('replace <documentId>')
+  .description('Exact-text replace pairs in a Google Doc (--suggest posts comments without editing text)')
+  .requiredOption('--pairs-file <path|->', 'JSON file (or - for stdin) with [{"old":"...","new":"..."}]')
+  .option('--suggest', 'Do not edit text; post anchored comments describing each suggested edit')
+  .option('--dry-run', 'Preview without modifying document')
+  .action(async (documentId, opts, cmd) => {
+    const hub = makeHub(cmd);
+    const raw = readCliFileOrStdin(String(opts.pairsFile));
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error('--pairs-file must contain valid JSON: [{"old":"...","new":"..."}].');
+    }
+    if (!Array.isArray(parsed)) throw new Error('--pairs-file JSON must be an array of {"old","new"} objects.');
+    const res = await hub.replaceDoc({
+      documentId,
+      pairs: parsed as Array<{ old: string; new: string }>,
+      suggest: Boolean(opts.suggest),
+      dryRun: Boolean(opts.dryRun),
+    });
+    printOutput(
+      cmd,
+      res,
+      `${res.dryRun ? 'dry_run' : res.mode}: ${res.pairs.length} pair(s), ${res.totalOccurrences} occurrence(s)${res.commentsCreated ? `, ${res.commentsCreated} comment(s)` : ''}`
+    );
+  });
+
+docsCmd
+  .command('comment <documentId>')
+  .description('Add a comment anchored to an exact quote in a Google Doc')
+  .requiredOption('--on <quote>', 'Exact text quote to anchor the comment')
+  .requiredOption('--body <text>', 'Comment text')
+  .option('--dry-run', 'Preview without creating comment')
+  .action(async (documentId, opts, cmd) => {
+    const hub = makeHub(cmd);
+    const res = await hub.commentDoc({
+      documentId,
+      quote: String(opts.on),
+      body: String(opts.body),
+      dryRun: Boolean(opts.dryRun),
+    });
+    printOutput(cmd, res, `${res.status}: ${res.commentId ?? '(dry-run)'} on "${res.quote}"`);
   });
 
 // ---- Sheets ----
@@ -436,6 +802,60 @@ sheetsCmd
       dryRun: Boolean(opts.dryRun),
     });
     printOutput(cmd, res, `${res.dryRun ? 'dry_run' : 'created'}: ${res.spreadsheetId} — ${res.spreadsheetUrl}`);
+  });
+
+sheetsCmd
+  .command('append <spreadsheetId>')
+  .description('Append rows to a Google Sheet range')
+  .requiredOption('--range <range>', 'A1 notation range, e.g. Sheet1!A1:C1')
+  .option('--values <json|csv>', 'Inline JSON 2D array or CSV rows')
+  .option('--values-file <path|->', 'Read JSON/CSV rows from file (use - for stdin)')
+  .option('--raw', 'Use RAW valueInputOption instead of USER_ENTERED')
+  .option('--dry-run', 'Preview without appending rows')
+  .action(async (spreadsheetId, opts, cmd) => {
+    const hub = makeHub(cmd);
+    const values = parseTabularValues(resolveValuesInput(opts.values, opts.valuesFile));
+    const res = await hub.appendSheet({
+      spreadsheetId,
+      range: opts.range,
+      values,
+      valueInputOption: opts.raw ? 'RAW' : 'USER_ENTERED',
+      dryRun: Boolean(opts.dryRun),
+    });
+    printOutput(
+      cmd,
+      res,
+      `${res.dryRun ? 'dry_run' : 'appended'}: ${res.updatedRange} (${res.updatedRows} rows, ${res.updatedCells} cells)`
+    );
+  });
+
+sheetsCmd
+  .command('upsert <spreadsheetId>')
+  .description('Upsert rows by key column (JSON objects or 2D rows aligned to sheet columns)')
+  .requiredOption('--key <column>', 'Key column header name or column letter')
+  .option('--values <json|csv>', 'Inline JSON array of objects/2D rows or CSV')
+  .option('--values-file <path|->', 'Read JSON/CSV rows from file (use - for stdin)')
+  .option('--sheet <name>', 'Sheet tab name (defaults to range sheet or first sheet)')
+  .option('--range <range>', 'Optional A1 range/table to read')
+  .option('--raw', 'Use RAW valueInputOption instead of USER_ENTERED')
+  .option('--dry-run', 'Preview without writing rows')
+  .action(async (spreadsheetId, opts, cmd) => {
+    const hub = makeHub(cmd);
+    const values = parseUpsertInput(resolveValuesInput(opts.values, opts.valuesFile));
+    const res = await hub.upsertSheet({
+      spreadsheetId,
+      key: opts.key,
+      values,
+      sheet: opts.sheet,
+      range: opts.range,
+      valueInputOption: opts.raw ? 'RAW' : 'USER_ENTERED',
+      dryRun: Boolean(opts.dryRun),
+    });
+    printOutput(
+      cmd,
+      res,
+      `${res.dryRun ? 'dry_run' : 'upserted'}: ${res.sheetTitle} (updated ${res.updated}, inserted ${res.inserted})`
+    );
   });
 
 // ---- Slides ----
